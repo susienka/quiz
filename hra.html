@@ -7,227 +7,77 @@
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="otazky.js"></script>
   <style>
-    :root {
-      --bg-0: #070514;
-      --bg-1: #140b36;
-      --glass: rgba(22, 15, 52, 0.78);
-      --glass-border: rgba(255, 255, 255, 0.16);
-      --gold: #ffd166;
-      --pink: #ff4d8d;
-    }
+    :root { --bg-0: #060412; --bg-1: #120933; --glass: rgba(20, 14, 48, 0.8); --gold: #ffd166; --pink: #ff4d8d; }
     * { box-sizing: border-box; font-family: 'Inter', 'Segoe UI', system-ui, sans-serif; }
     body {
-      margin: 0;
-      min-height: 100vh;
-      color: #fff;
-      background:
-        radial-gradient(circle at 20% 10%, rgba(255, 77, 141, 0.25), transparent 45%),
-        radial-gradient(circle at 85% 90%, rgba(56, 189, 248, 0.2), transparent 45%),
-        linear-gradient(160deg, var(--bg-0), var(--bg-1));
-      display: flex;
-      flex-direction: column;
-      overflow-x: hidden;
-    }
-    #fxCanvas {
-      position: fixed;
-      inset: 0;
-      width: 100vw;
-      height: 100vh;
-      pointer-events: none;
-      z-index: 0;
+      margin: 0; min-height: 100vh; color: #fff;
+      background: radial-gradient(circle at 20% 10%, rgba(255,77,141,0.22), transparent 45%), linear-gradient(160deg, var(--bg-0), var(--bg-1));
+      display: flex; flex-direction: column;
     }
     .topbar {
-      position: relative;
-      z-index: 2;
-      background: var(--glass);
-      border-bottom: 1px solid var(--glass-border);
-      backdrop-filter: blur(14px);
-      padding: 14px 18px;
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      font-weight: 800;
+      background: var(--glass); border-bottom: 1px solid rgba(255,255,255,0.14);
+      padding: 14px 18px; display: flex; justify-content: space-between; align-items: center; font-weight: 800;
     }
-    .score-chip {
-      background: rgba(255, 209, 102, 0.16);
-      border: 1px solid rgba(255, 209, 102, 0.5);
-      color: var(--gold);
-      padding: 5px 12px;
-      border-radius: 999px;
-      font-size: 0.92rem;
-    }
-    .main {
-      position: relative;
-      z-index: 1;
-      flex: 1;
-      display: flex;
-      flex-direction: column;
-      justify-content: center;
-      align-items: center;
-      padding: 20px;
-      text-align: center;
-    }
+    .score-chip { background: rgba(255,209,102,0.18); border: 1px solid rgba(255,209,102,0.5); color: var(--gold); padding: 5px 12px; border-radius: 999px; }
+    .main { flex: 1; display: flex; flex-direction: column; justify-content: center; align-items: center; padding: 20px; text-align: center; }
     .card {
-      width: 100%;
-      max-width: 380px;
-      background: var(--glass);
-      border: 1px solid var(--glass-border);
-      backdrop-filter: blur(16px);
-      border-radius: 24px;
-      padding: 28px 22px;
-      box-shadow: 0 22px 60px rgba(0,0,0,0.45);
+      width: 100%; max-width: 400px; background: var(--glass); border: 1px solid rgba(255,255,255,0.16);
+      border-radius: 24px; padding: 26px 20px; box-shadow: 0 22px 60px rgba(0,0,0,0.45);
     }
-    h1 {
-      margin: 0 0 8px;
-      font-size: 2rem;
-      font-weight: 950;
-      background: linear-gradient(95deg, #fff, var(--gold), var(--pink));
-      -webkit-background-clip: text;
-      -webkit-text-fill-color: transparent;
+    h1 { margin: 0 0 8px; font-size: 2rem; font-weight: 950; background: linear-gradient(95deg,#fff,var(--gold),var(--pink)); -webkit-background-clip: text; -webkit-text-fill-color: transparent; }
+    .avatar-grid {
+      display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; margin: 12px 0 14px;
     }
+    .av-btn {
+      font-size: 1.65rem; padding: 8px 0; border-radius: 14px;
+      background: rgba(255,255,255,0.08); border: 2px solid transparent; cursor: pointer;
+    }
+    .av-btn.active { border-color: var(--gold); background: rgba(255,209,102,0.22); transform: scale(1.06); }
     input {
-      width: 100%;
-      padding: 15px 16px;
-      border-radius: 14px;
-      border: 1px solid rgba(255,255,255,0.2);
-      background: rgba(255,255,255,0.96);
-      color: #111;
-      font-size: 1.12rem;
-      font-weight: 700;
-      text-align: center;
-      margin: 14px 0;
-      outline: none;
+      width: 100%; padding: 14px; border-radius: 14px; border: none;
+      background: #fff; color: #111; font-size: 1.1rem; font-weight: 700; text-align: center; margin-bottom: 12px;
     }
     .join-btn {
-      width: 100%;
-      background: linear-gradient(135deg, var(--pink), #9333ea);
-      color: #fff;
-      border: 1px solid rgba(255,255,255,0.22);
-      padding: 15px;
-      font-size: 1.12rem;
-      font-weight: 850;
-      border-radius: 14px;
-      cursor: pointer;
-      box-shadow: 0 12px 26px rgba(255, 77, 141, 0.35);
+      width: 100%; background: linear-gradient(135deg, var(--pink), #9333ea); color: #fff;
+      border: none; padding: 15px; font-size: 1.1rem; font-weight: 850; border-radius: 14px; cursor: pointer;
     }
-    .pad-grid {
-      width: 100%;
-      max-width: 520px;
-      height: 62vh;
-      display: grid;
-      grid-template-columns: 1fr 1fr;
-      grid-template-rows: 1fr 1fr;
-      gap: 14px;
-    }
-    .pad-btn {
-      border: 1px solid rgba(255,255,255,0.25);
-      border-radius: 22px;
-      font-size: 2.6rem;
-      color: #fff;
-      font-weight: 900;
-      cursor: pointer;
-      box-shadow: 0 14px 30px rgba(0,0,0,0.35), inset 0 1px 0 rgba(255,255,255,0.25);
-      transition: transform 0.1s ease;
-    }
-    .pad-btn:active { transform: scale(0.95); }
+    .pad-grid { width: 100%; max-width: 520px; height: 62vh; display: grid; grid-template-columns: 1fr 1fr; grid-template-rows: 1fr 1fr; gap: 14px; }
+    .pad-btn { border: none; border-radius: 22px; font-size: 2.6rem; color: #fff; font-weight: 900; cursor: pointer; }
     .pad-0 { background: linear-gradient(135deg, #ff2a55, #b91c1c); }
     .pad-1 { background: linear-gradient(135deg, #3b82f6, #1d4ed8); }
     .pad-2 { background: linear-gradient(135deg, #facc15, #ca8a04); color: #121018; }
     .pad-3 { background: linear-gradient(135deg, #22c55e, #15803d); }
-    .result-box {
-      padding: 32px 24px;
-      border-radius: 24px;
-      width: 100%;
-      max-width: 380px;
-      border: 1px solid rgba(255,255,255,0.28);
-      box-shadow: 0 20px 50px rgba(0,0,0,0.45);
-    }
-    .correct-bg { background: linear-gradient(145deg, rgba(22,163,74,0.92), rgba(21,128,61,0.92)); }
-    .wrong-bg { background: linear-gradient(145deg, rgba(220,38,38,0.92), rgba(153,27,27,0.92)); }
-    .err-box {
-      background: rgba(220, 38, 38, 0.2);
-      border: 1px solid rgba(248, 113, 113, 0.7);
-      padding: 20px;
-      border-radius: 18px;
-      max-width: 420px;
-      font-size: 0.95rem;
-      word-break: break-word;
-    }
+    .result-box { padding: 32px 24px; border-radius: 24px; width: 100%; max-width: 380px; }
+    .correct-bg { background: linear-gradient(145deg, #16a34a, #15803d); }
+    .wrong-bg { background: linear-gradient(145deg, #dc2626, #991b1b); }
   </style>
 </head>
 <body>
-  <canvas id="fxCanvas"></canvas>
-
   <div class="topbar" id="topbar" style="display:none;">
     <span id="playerNameTop">Player</span>
     <span class="score-chip" id="playerScoreTop">0 pts</span>
   </div>
-
   <div class="main" id="app">Loading...</div>
 
   <script>
-    // ======= SEM VLOŽ SVOJE SUPABASE ÚDAJE =======
     const SUPABASE_URL = "https://hrsiayvckrwwdkogxivi.supabase.co";
     const SUPABASE_KEY = "sb_publishable_MDHrdFP6C0M9LIA9Gvwi7Q_ooxqAejw";
-    // ============================================
 
-    const shapes = ['▲', '◆', '●', '■'];
-    let sb = null;
+    const AVATARS = ['🦊','🐱','🐶','🤖','🦖','🦄','🐧','🐸','🦉','🐉'];
+    const shapes = ['▲','◆','●','■'];
+    const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+
+    let selectedAvatar = AVATARS[0];
     let playerCode = localStorage.getItem('ny_quiz_code') || null;
     let me = null;
     let gameState = null;
 
-    // Subtle fireworks on phone
-    const canvas = document.getElementById('fxCanvas');
-    const ctx = canvas.getContext('2d');
-    let sparks = [];
-    function resizeCanvas() { canvas.width = window.innerWidth; canvas.height = window.innerHeight; }
-    window.addEventListener('resize', resizeCanvas);
-    resizeCanvas();
-
-    function burst(intensity = 1) {
-      const colors = ['#ffd166', '#ff4d8d', '#38bdf8', '#4ade80'];
-      const cx = canvas.width * (0.25 + Math.random() * 0.5);
-      const cy = canvas.height * (0.2 + Math.random() * 0.35);
-      const c = colors[Math.floor(Math.random() * colors.length)];
-      for (let i = 0; i < 24 * intensity; i++) {
-        const a = (Math.PI * 2 * i) / (24 * intensity);
-        const sp = 1.5 + Math.random() * 3.5;
-        sparks.push({ x: cx, y: cy, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, alpha: 1, color: c });
-      }
-    }
-
-    function tickFx() {
-      ctx.clearRect(0, 0, canvas.width, canvas.height);
-      sparks = sparks.filter(s => {
-        s.x += s.vx; s.y += s.vy; s.vy += 0.06; s.alpha -= 0.022;
-        if (s.alpha <= 0) return false;
-        ctx.globalAlpha = s.alpha;
-        ctx.beginPath(); ctx.arc(s.x, s.y, 2.4, 0, Math.PI * 2); ctx.fillStyle = s.color; ctx.fill();
-        ctx.globalAlpha = 1;
-        return true;
-      });
-      requestAnimationFrame(tickFx);
-    }
-    tickFx();
-
-    function showError(msg) {
-      document.getElementById('app').innerHTML = `
-        <div class="err-box">
-          <h3>⚠️ Connection Error</h3>
-          <p>${escapeHtml(msg)}</p>
-        </div>
-      `;
-    }
-
-    try {
-      sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
-    } catch (e) {
-      showError(e.message || String(e));
+    function pickAvatar(av) {
+      selectedAvatar = av;
+      document.querySelectorAll('.av-btn').forEach(b => b.classList.toggle('active', b.dataset.av === av));
     }
 
     async function joinGame() {
-      if (!sb) return;
       const input = document.getElementById('codeInput');
       if (!input) return;
       const name = (input.value || '').trim();
@@ -235,26 +85,18 @@
       const code = name.toLowerCase().replace(/[^a-z0-9]/g, '_') + '_' + Math.floor(Math.random() * 1000);
 
       const { error } = await sb.from('players').insert([{
-        code,
-        name,
-        score: 0,
-        streak: 0,
-        last_question_answered: -1,
-        last_points_earned: 0
+        code, name, avatar: selectedAvatar,
+        score: 0, streak: 0, last_question_answered: -1, last_points_earned: 0
       }]);
 
-      if (error) {
-        alert("Could not join: " + error.message);
-        return;
-      }
-
+      if (error) { alert("Could not join: " + error.message); return; }
       playerCode = code;
       localStorage.setItem('ny_quiz_code', code);
       sync();
     }
 
     async function submitAnswer(idx) {
-      if (!sb || !gameState || !me) return;
+      if (!gameState || !me) return;
       const qIndex = gameState.current_question;
       if (me.last_question_answered === qIndex) return;
 
@@ -265,50 +107,30 @@
       const newScore = me.score + pointsEarned;
 
       const { error } = await sb.from('players').update({
-        score: newScore,
-        streak: newStreak,
-        last_answer: idx,
-        last_question_answered: qIndex,
-        last_points_earned: pointsEarned,
+        score: newScore, streak: newStreak, last_answer: idx,
+        last_question_answered: qIndex, last_points_earned: pointsEarned,
         updated_at: new Date().toISOString()
       }).eq('code', playerCode);
 
       if (!error) {
-        me.score = newScore;
-        me.streak = newStreak;
-        me.last_answer = idx;
-        me.last_question_answered = qIndex;
-        me.last_points_earned = pointsEarned;
-        if (isCorrect) burst(1.4);
+        me = { ...me, score: newScore, streak: newStreak, last_answer: idx, last_question_answered: qIndex, last_points_earned: pointsEarned };
         render();
       }
     }
 
     async function sync() {
-      if (!sb) return;
-      try {
-        const { data: gs, error: gsErr } = await sb.from('game_state').select('*').eq('id', 1).single();
-        if (gsErr) throw new Error('game_state: ' + gsErr.message);
-        gameState = gs;
+      const { data: gs } = await sb.from('game_state').select('*').eq('id', 1).single();
+      if (gs) gameState = gs;
 
-        if (playerCode) {
-          const { data: pl, error: plErr } = await sb.from('players').select('*').eq('code', playerCode).maybeSingle();
-          if (plErr) throw new Error('players: ' + plErr.message);
-          if (pl) {
-            me = pl;
-          } else {
-            localStorage.removeItem('ny_quiz_code');
-            playerCode = null;
-            me = null;
-          }
-        }
-
-        const active = document.activeElement;
-        if (!playerCode && active && active.id === 'codeInput') return;
-        render();
-      } catch (e) {
-        showError(e.message || String(e));
+      if (playerCode) {
+        const { data: pl } = await sb.from('players').select('*').eq('code', playerCode).maybeSingle();
+        if (pl) me = pl;
+        else { localStorage.removeItem('ny_quiz_code'); playerCode = null; me = null; }
       }
+
+      const active = document.activeElement;
+      if (!playerCode && active && active.id === 'codeInput') return;
+      render();
     }
 
     function render() {
@@ -321,53 +143,38 @@
           app.innerHTML = `
             <div class="card">
               <h1>🎆 Silvester Quiz</h1>
-              <p style="opacity:0.78; margin:0 0 8px;">Enter your nickname to join the live arena</p>
-              <input id="codeInput" type="text" placeholder="e.g. Leo" maxlength="20" />
+              <p style="opacity:0.78; margin:0 0 6px;">Pick one of 10 characters:</p>
+              <div class="avatar-grid">
+                ${AVATARS.map(av => `<button type="button" class="av-btn ${av === selectedAvatar ? 'active' : ''}" data-av="${av}" onclick="pickAvatar('${av}')">${av}</button>`).join('')}
+              </div>
+              <input id="codeInput" type="text" placeholder="Your nickname" maxlength="20" />
               <button class="join-btn" onclick="joinGame()">Join Game ✨</button>
             </div>
           `;
-        }
-        const input = document.getElementById('codeInput');
-        if (input && !input.dataset.bound) {
-          input.dataset.bound = '1';
-          input.addEventListener('keydown', (e) => { if (e.key === 'Enter') joinGame(); });
+          const input = document.getElementById('codeInput');
+          input.addEventListener('keydown', e => { if (e.key === 'Enter') joinGame(); });
         }
         return;
       }
 
       topbar.style.display = 'flex';
-      document.getElementById('playerNameTop').textContent = `${me.name} ${me.streak > 2 ? '🔥' : ''}`;
+      document.getElementById('playerNameTop').textContent = `${me.avatar || '🦊'} ${me.name} ${me.streak > 2 ? '🔥' : ''}`;
       document.getElementById('playerScoreTop').textContent = `${me.score} pts`;
 
       if (!gameState || gameState.status === 'lobby') {
-        app.innerHTML = `
-          <div class="card">
-            <h2>You're in, ${escapeHtml(me.name)}! ✨</h2>
-            <p style="opacity:0.78;">Watch the big screen. Host is about to launch...</p>
-          </div>
-        `;
+        app.innerHTML = `<div class="card"><h2>You're in, ${escapeHtml(me.name)}! ${escapeHtml(me.avatar || '🦊')}</h2><p style="opacity:0.78;">Waiting for host...</p></div>`;
         return;
       }
 
       const qIndex = gameState.current_question;
-
       if (gameState.status === 'question') {
         if (me.last_question_answered === qIndex) {
-          app.innerHTML = `
-            <div class="card">
-              <h2>Locked in! 🔒</h2>
-              <p style="opacity:0.78;">Hold tight for the reveal...</p>
-            </div>
-          `;
+          app.innerHTML = `<div class="card"><h2>Locked in! 🔒</h2><p style="opacity:0.78;">Eyes on the stars & stage...</p></div>`;
         } else {
           const q = QUESTIONS[qIndex];
           app.innerHTML = `
-            <p style="margin:0 0 12px; font-weight:800; letter-spacing:0.5px;">QUESTION ${qIndex + 1} / ${QUESTIONS.length}</p>
-            <div class="pad-grid">
-              ${q.options.map((_, i) => `
-                <button class="pad-btn pad-${i}" onclick="submitAnswer(${i})">${shapes[i]}</button>
-              `).join('')}
-            </div>
+            <p style="margin:0 0 12px; font-weight:800;">QUESTION ${qIndex + 1} / ${QUESTIONS.length}</p>
+            <div class="pad-grid">${q.options.map((_, i) => `<button class="pad-btn pad-${i}" onclick="submitAnswer(${i})">${shapes[i]}</button>`).join('')}</div>
           `;
         }
         return;
@@ -380,7 +187,6 @@
           <div class="result-box ${won ? 'correct-bg' : 'wrong-bg'}">
             <h1>${won ? 'NAILED IT! 🎉' : (answered ? 'NOPE 😅' : 'TOO SLOW ⏰')}</h1>
             <h2>${won ? `+${me.last_points_earned} pts` : '+0 pts'}</h2>
-            ${me.streak > 2 ? `<p><strong>🔥 Streak x${me.streak} • 2x Points Active!</strong></p>` : ''}
             <p style="margin-bottom:0;">Total: <strong>${me.score} pts</strong></p>
           </div>
         `;
@@ -388,38 +194,21 @@
       }
 
       if (gameState.status === 'leaderboard') {
-        app.innerHTML = `
-          <div class="card">
-            <h2>Eyes on the Stage 🏆</h2>
-            <h1>${me.score} pts</h1>
-            <p style="opacity:0.85;">${me.streak > 2 ? `🔥 On fire! ${me.streak} in a row (2x)` : `Current streak: ${me.streak}`}</p>
-          </div>
-        `;
+        app.innerHTML = `<div class="card"><h2>${escapeHtml(me.avatar || '🦊')} ${me.score} pts</h2><p>Streak: ${me.streak}</p></div>`;
         return;
       }
 
       if (gameState.status === 'finished') {
-        burst(2.2);
-        app.innerHTML = `
-          <div class="card">
-            <h1>🎆 Happy 2027!</h1>
-            <h2>Final Score: ${me.score} pts</h2>
-            <p style="opacity:0.8;">Thanks for playing!</p>
-          </div>
-        `;
+        app.innerHTML = `<div class="card"><h1>🎆 Happy 2027!</h1><h2>${escapeHtml(me.avatar || '🦊')} ${me.score} pts</h2></div>`;
       }
     }
 
     function escapeHtml(str) {
-      return String(str).replace(/[&<>"']/g, s => ({
-        '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'
-      }[s]));
+      return String(str).replace(/[&<>"']/g, s => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[s]));
     }
 
-    if (sb) {
-      sync();
-      setInterval(sync, 2000);
-    }
+    sync();
+    setInterval(sync, 2000);
   </script>
 </body>
 </html>
