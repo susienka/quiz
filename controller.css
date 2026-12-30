@@ -66,3 +66,19 @@ body { padding-left: max(16px, env(safe-area-inset-left)); padding-right: max(16
 @keyframes mobile-door-arrival { from { opacity: 0; transform: translateY(18px) scale(.94); } to { opacity: 1; transform: none; } }
 @keyframes mobile-answer-arrival { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: none; } }
 @media (max-height: 700px) { .btn.door { min-height: 120px; } .mobile-doors { gap: 72px 10px; } }
+
+.challenge-options { width: 100%; }
+.challenge-board { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: clamp(38px, 13vw, 70px); margin: 14px 0; }
+.challenge-column { position: relative; z-index: 2; display: grid; gap: 12px; align-content: start; }
+.challenge-node { --pair-color: #83cfff; display: flex; align-items: center; justify-content: space-between; gap: 6px; min-width: 0; min-height: 58px; padding: 8px; border: 2px solid #657eb3; border-radius: 14px; background: linear-gradient(145deg, #2f4676, #18244a); color: #fff; font: 700 .82rem/1.15 Outfit, sans-serif; text-align: left; overflow-wrap: anywhere; touch-action: manipulation; }
+.challenge-node.right { background: linear-gradient(145deg, #5c3971, #2b204f); }
+.challenge-node.selected, .challenge-node.paired { border-color: var(--pair-color); box-shadow: 0 0 15px color-mix(in srgb, var(--pair-color) 45%, transparent), inset 0 0 14px #ffffff20; }
+.challenge-node:disabled { opacity: .5; }
+.challenge-dot { display: grid; place-items: center; flex: none; width: 28px; height: 28px; border: 2px solid var(--pair-color); border-radius: 50%; background: #101b40; color: var(--pair-color); font-weight: 900; box-shadow: 0 0 10px color-mix(in srgb, var(--pair-color) 50%, transparent); }
+.challenge-node.paired .challenge-dot { background: var(--pair-color); color: #16203d; }
+.challenge-lines { position: absolute; z-index: 1; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; }
+.challenge-lines path { fill: none; stroke-width: 4; stroke-linecap: round; filter: drop-shadow(0 0 4px #ffffff88); }
+.challenge-hint { color: #cbd9f8; font-size: .75rem; line-height: 1.35; }
+.challenge-submit { width: 100%; margin-top: 12px; }
+.mobile-winner-avatar .character-image { width: 150px; height: 150px; border: 3px solid #ffdf85; background: radial-gradient(circle, #fff0ab, #ac6e39 70%, #372e65); font-size: 6rem; box-shadow: 0 0 35px #ffd46a; }
+.mobile-winner-avatar .character-image img { object-fit: contain; }

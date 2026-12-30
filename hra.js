@@ -14,6 +14,8 @@ let selectedAttack = "goo";
 let iceRemaining = 0;
 let effectQueue = [];
 let challengeAnswers = [];
+let selectedChallengeIndex = null;
+const CHALLENGE_COLORS = ["#5deaff", "#ff8ed4", "#ffd576", "#a3f793", "#c79cff", "#ffad85"];
 let hostClockOffset = 0;
 
 function showScreen(id) {
@@ -144,7 +146,8 @@ function receiveState(data) {
       `<button class="btn opt${i === data.correct ? " answer-correct" : i === data.selected ? " answer-wrong" : ""}" disabled>${"ABCD"[i]}: ${escapeHTML(opt)}${i === data.correct ? " ✓" : ""}</button>`).join("");
     showScreen("screen-question");
   } else if (data.phase === "challenge") {
-    challengeAnswers = [];
+    challengeAnswers = Array(data.challenge.prompts.length).fill(null);
+    selectedChallengeIndex = null;
     el("challengeTitle").textContent = data.challenge.title;
     showScreen("screen-challenge");
     if (data.answered || data.closed) {
@@ -153,6 +156,7 @@ function receiveState(data) {
     } else renderChallenge();
   } else if (data.phase === "winner") {
     el("winnerText").textContent = `Winner: ${data.winner}!`;
+    el("winnerAvatar").innerHTML = characterImage(data.winnerAvatar);
     showScreen("screen-winner");
   } else {
     el("waitText").textContent = data.phase === "lobby" ? `Welcome, ${name}! Waiting for the show to start.` :
@@ -226,22 +230,75 @@ function submitAnswer(index, btn) {
   action("answer", index);
 }
 function renderChallenge() {
-  const i = challengeAnswers.length;
   const challenge = current.challenge;
-  el("challengeProgress").textContent = `${i + 1}/${challenge.prompts.length}: ${challenge.prompts[i]}`;
-  el("challengeOptions").innerHTML = challenge.options[i].map((option, index) =>
-    `<button class="btn opt" onclick="challengeChoice(${index})">${escapeHTML(option)}</button>`).join("");
+  const choices = [...new Set(challenge.options.flat())];
+  const matched = challengeAnswers.filter(value => value !== null).length;
+  el("challengeProgress").textContent = selectedChallengeIndex === null ?
+    `${matched}/${challenge.prompts.length} CONNECTED · TAP A LEFT CIRCLE` : "NOW TAP A RIGHT CIRCLE TO CONNECT";
+  el("challengeOptions").innerHTML = `<div class="challenge-board">
+    <svg class="challenge-lines" aria-hidden="true"></svg>
+    <div class="challenge-column">${challenge.prompts.map((prompt, i) =>
+      `<button type="button" class="challenge-node left${selectedChallengeIndex === i ? " selected" : ""}${challengeAnswers[i] !== null ? " paired" : ""}" style="--pair-color:${CHALLENGE_COLORS[i % CHALLENGE_COLORS.length]}" aria-pressed="${selectedChallengeIndex === i}" onclick="challengeSelectPrompt(${i})"><span>${escapeHTML(prompt)}</span><span class="challenge-dot" id="challenge-left-${i}">${challengeAnswers[i] !== null ? "✓" : i + 1}</span></button>`).join("")}</div>
+    <div class="challenge-column">${choices.map((option, i) => {
+      const owner = challengeAnswers.findIndex((value, row) => value !== null && challenge.options[row][value] === option);
+      const unavailable = selectedChallengeIndex !== null && !challenge.options[selectedChallengeIndex].includes(option);
+      return `<button type="button" class="challenge-node right${owner >= 0 ? " paired" : ""}" style="--pair-color:${owner >= 0 ? CHALLENGE_COLORS[owner % CHALLENGE_COLORS.length] : "#83cfff"}" ${unavailable ? "disabled" : ""} onclick="challengeSelectOption(${i})"><span class="challenge-dot" id="challenge-right-${i}">${owner >= 0 ? "✓" : ""}</span><span>${escapeHTML(option)}</span></button>`;
+    }).join("")}</div></div>
+    <p class="challenge-hint">Tap a connection again to remove it. You can change your choices before submitting.</p>
+    <button class="btn challenge-submit" type="button" onclick="submitChallenge()" ${matched !== challenge.prompts.length ? "disabled" : ""}>LOCK IN CONNECTIONS ▶</button>`;
+  drawChallengeLines();
+  requestAnimationFrame(drawChallengeLines);
 }
-function challengeChoice(index) {
-  if (!current || current.closed) return;
-  challengeAnswers.push(index);
-  if (challengeAnswers.length < current.challenge.prompts.length) renderChallenge();
-  else {
-    el("challengeProgress").textContent = "Sending answer…";
-    el("challengeOptions").innerHTML = "";
-    action("challenge", challengeAnswers);
+function challengeSelectPrompt(index) {
+  if (!current || current.phase !== "challenge" || current.closed || current.answered) return;
+  selectedChallengeIndex = index;
+  renderChallenge();
+}
+function challengeSelectOption(index) {
+  if (!current || current.phase !== "challenge" || current.closed || current.answered) return;
+  if (selectedChallengeIndex === null) {
+    el("challengeProgress").textContent = "FIRST TAP A LEFT CIRCLE";
+    return;
   }
+  const options = current.challenge.options;
+  const choice = [...new Set(options.flat())][index];
+  const optionIndex = options[selectedChallengeIndex].indexOf(choice);
+  if (optionIndex < 0) return;
+  const previous = challengeAnswers[selectedChallengeIndex];
+  challengeAnswers = challengeAnswers.map((value, row) =>
+    value !== null && options[row][value] === choice ? null : value);
+  challengeAnswers[selectedChallengeIndex] = previous === optionIndex ? null : optionIndex;
+  selectedChallengeIndex = null;
+  renderChallenge();
 }
+function submitChallenge() {
+  if (!current || current.phase !== "challenge" || current.closed || current.answered ||
+      challengeAnswers.some(value => value === null)) return;
+  document.querySelectorAll("#challengeOptions button").forEach(button => { button.disabled = true; });
+  el("challengeProgress").textContent = "CONNECTIONS SENT – WAITING FOR THE HOST";
+  action("challenge", [...challengeAnswers]);
+}
+function drawChallengeLines() {
+  if (current?.phase !== "challenge") return;
+  const board = el("challengeOptions").querySelector(".challenge-board");
+  if (!board) return;
+  const svg = board.querySelector(".challenge-lines");
+  const bounds = svg.getBoundingClientRect();
+  if (!bounds.width || !bounds.height) return;
+  svg.setAttribute("viewBox", `0 0 ${bounds.width} ${bounds.height}`);
+  const choices = [...new Set(current.challenge.options.flat())];
+  svg.innerHTML = challengeAnswers.map((value, row) => {
+    if (value === null) return "";
+    const right = choices.indexOf(current.challenge.options[row][value]);
+    const start = el(`challenge-left-${row}`).getBoundingClientRect();
+    const end = el(`challenge-right-${right}`).getBoundingClientRect();
+    const x1 = start.left + start.width / 2 - bounds.left, y1 = start.top + start.height / 2 - bounds.top;
+    const x2 = end.left + end.width / 2 - bounds.left, y2 = end.top + end.height / 2 - bounds.top;
+    const middle = (x1 + x2) / 2;
+    return `<path d="M ${x1} ${y1} C ${middle} ${y1}, ${middle} ${y2}, ${x2} ${y2}" stroke="${CHALLENGE_COLORS[row % CHALLENGE_COLORS.length]}" />`;
+  }).join("");
+}
+window.addEventListener("resize", drawChallengeLines);
 function clearEffects() {
   effectQueue = [];
   el("gooCanvas").style.display = "none";

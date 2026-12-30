@@ -23,25 +23,25 @@
     // The editor's saved bank takes precedence over these defaults on this browser.
     const QUESTIONS = {
       horses: [
-        { id: "horse-1", q: "What is a young horse called?", options: ["Foal", "Cub", "Calf", "Kid"], correct: 0 },
-        { id: "horse-2", q: "Which gait is faster than a walk but slower than a canter?", options: ["Gallop", "Trot", "Leap", "Pace car"], correct: 1 },
-        { id: "horse-3", q: "What do horses primarily eat?", options: ["Fish", "Hay and grass", "Insects", "Meat"], correct: 1 },
-        { id: "horse-4", q: "What is the hard covering on a horse's foot called?", options: ["Claw", "Hoof", "Paw", "Fin"], correct: 1 },
-        { id: "horse-5", q: "What is an adult female horse called?", options: ["Mare", "Stallion", "Foal", "Ram"], correct: 0 }
+        { id: "horse-1", q: "What is the name of the central wedge-shaped part of a horse's hoof?", options: ["Frog", "Heels", "Coronet band", "Hoof wall"], correct: 0 },
+        { id: "horse-2", q: "What is the name of the part of a horse from which its height is measured?", options: ["Croup", "Fetlock", "Withers", "Shoulder"], correct: 2 },
+        { id: "horse-3", q: "At what height (measured at the withers) is a horse officially considered a horse rather than a pony?", options: ["Over 132 cm", "Over 148 cm", "Over 157 cm", "Over 145 cm"], correct: 1 },
+        { id: "horse-4", q: "How many teeth does an adult male horse (stallion or gelding) usually have?", options: ["36 teeth", "28 teeth", "44 teeth", "40 teeth"], correct: 3 },
+        { id: "horse-5", q: "What is the largest horse breed in the world?", options: ["Shire horse", "Shetland pony", "Arabian", "Haflinger"], correct: 0 }
       ],
       mushrooms: [
-        { id: "mushroom-1", q: "Mushrooms belong to which kingdom?", options: ["Plants", "Animals", "Fungi", "Minerals"], correct: 2 },
-        { id: "mushroom-2", q: "What structure typically supports a mushroom's cap?", options: ["Stem", "Leaf", "Root ball", "Branch"], correct: 0 },
-        { id: "mushroom-3", q: "What do many mushrooms release to reproduce?", options: ["Seeds", "Spores", "Pollen", "Eggs"], correct: 1 },
-        { id: "mushroom-4", q: "Which part is commonly found underneath a mushroom cap?", options: ["Gills", "Feathers", "Petals", "Scales"], correct: 0 },
-        { id: "mushroom-5", q: "What should you do before eating a wild mushroom?", options: ["Guess its identity", "Rely on its colour", "Have an expert identify it", "Taste it raw"], correct: 2 }
+        { id: "mushroom-1", q: "How old was the oldest cat ever?", options: ["10 years 29 days", "25 years 10 days", "39 years 1 day", "38 years 3 days"], correct: 3 },
+        { id: "mushroom-3", q: "What is the Latin name of the Lion?", options: ["Leo", "Panthera leo", "Panthera tigris", "Panthera pardus"], correct: 1 },
+        { id: "mushroom-5", q: "How many belugas  are left at Marineland?", options: ["5", "3", "0", "30"], correct: 2 },
+        { id: "mushroom-2", q: "How long can the claws of harpy get?", options: ["7 cm", "4 cm", "10 cm", "8 cm"], correct: 0 },
+        { id: "mushroom-4", q: "Which of these monkey species is not real?", options: ["Howler monkey", "Baboons", "Eastern lowland gorilla", "Cross mountain gorilla"], correct: 3 }
       ],
       movies: [
         { id: "movie-1", q: "Who directed Titanic?", options: ["James Cameron", "Christopher Nolan", "Greta Gerwig", "Peter Jackson"], correct: 0 },
         { id: "movie-2", q: "Who carries the One Ring to Mordor?", options: ["Frodo", "Harry", "Luke", "Neo"], correct: 0 },
-        { id: "movie-3", q: "Which film features the character Elsa?", options: ["Frozen", "Shrek", "Cars", "Toy Story"], correct: 0 },
-        { id: "movie-4", q: "Which animal is Simba in The Lion King?", options: ["Tiger", "Lion", "Bear", "Wolf"], correct: 1 },
-        { id: "movie-5", q: "What kind of fish is Nemo?", options: ["Clownfish", "Shark", "Tuna", "Salmon"], correct: 0 }
+        { id: "movie-5", q: "What kind of fish is Nemo?", options: ["Clownfish", "Shark", "Tuna", "Salmon"], correct: 0 },
+        { id: "movie-4", q: "What are the hyenas names in the lion king", options: ["Tiger, Gigi, Muf", "Shenzi, Banzai, Ed", "Ker, Alf, Kal", "Wolf, Bark, Mia"], correct: 1 },
+        { id: "movie-3", q: "What is the real name of Harry Potter?", options: ["Daniel Radclffe", "John Lennon", "Daniel Jacob Radcliffe", "Daniel Richman"], correct: 2 }
       ],
       sports: [
         { id: "sport-1", q: "How many players does a soccer team have on the field?", options: ["Seven", "Nine", "Eleven", "Thirteen"], correct: 2 },
@@ -100,6 +100,7 @@
       <div class="screen" id="screen-challenge">
         <h2 id="challengeTitle"></h2>
         <p class="challenge-items" id="challengeText"></p>
+        <div class="challenge-stage-board" id="challengeBoard"></div>
         <div class="challenge-items">TIME LEFT <span id="challengeTimer">20</span>s</div>
         <p class="host-gate-status" id="challengeStatus" role="status"></p>
       </div>
@@ -146,10 +147,11 @@
 
       <!-- 6. Víťaz -->
       <div class="screen" id="screen-winner">
-        <div style="font-size:5rem;">👑</div>
-        <h1 style="font-size:3rem; color:var(--gold); margin:10px 0;" id="winnerName">Winner</h1>
-        <p style="font-size:1.4rem;">Congratulations, you conquered the pyramid!</p>
-        <button class="btn" style="margin-top:28px;" onclick="location.reload()">NEW GAME</button>
+        <div class="winner-kicker">★ GRAND CHAMPION ★</div>
+        <div class="winner-spotlight"><div class="winner-crown" aria-hidden="true">👑</div><div id="winnerAvatar" class="winner-avatar"></div></div>
+        <h1 id="winnerName">Winner</h1>
+        <p class="winner-caption">You conquered the pyramid!</p>
+        <button class="btn winner-restart" onclick="location.reload()">NEW GAME</button>
       </div>
     </section>
 
@@ -195,7 +197,7 @@
         <div class="editor-actions"><button class="btn" type="submit">SAVE QUESTION</button><button class="btn secondary" type="button" id="newQuestion">NEW</button><button class="btn danger" type="button" id="deleteQuestion" disabled>DELETE</button></div>
       </form>
     </div>
-    <details class="editor-json"><summary>Import / export JSON</summary><p>Export includes categories and questions. Previous grouped question-bank exports are also supported.</p><textarea id="editorJson" rows="6" spellcheck="false" aria-label="Question bank JSON"></textarea><div class="editor-actions"><button class="btn secondary" type="button" id="exportQuestions">EXPORT JSON</button><button class="btn secondary" type="button" id="importQuestions">IMPORT JSON</button></div></details>
+    <details class="editor-json"><summary>Import / export JSON</summary><p>Export includes categories and questions. Previous grouped question-bank exports are also supported.</p><textarea id="editorJson" rows="6" spellcheck="false" aria-label="Question bank JSON"></textarea><div class="editor-actions"><button class="btn secondary" type="button" id="exportQuestions">EXPORT JSON</button><button class="btn secondary" type="button" id="importQuestions">IMPORT JSON</button><button class="btn secondary" type="button" id="restoreQuestions" hidden>RESTORE PREVIOUS BANK</button></div></details>
     <div class="editor-footer"><button class="btn danger" type="button" id="resetUsed">RESET USED QUESTIONS</button><p id="editorStatus" role="status" aria-live="polite"></p></div>
   </dialog>
   <script src="characters.js"></script>

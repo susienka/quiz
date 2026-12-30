@@ -1,13 +1,14 @@
 // Drop transparent PNG artwork into these paths; emoji remain as fallbacks.
 const MODERATORS = {
-  1: { name: "Leo", image: "./assets/host1.png", fallbackEmoji: "🎤" },
+  1: { name: "Alex", image: "./assets/host1.png", fallbackEmoji: "🎤" },
   2: { name: "Maria", image: "./assets/host2.png", fallbackEmoji: "🎮" },
-  3: { name: "Stelly", image: "./assets/host3.png", fallbackEmoji: "👑" }
+  3: { name: "Victor", image: "./assets/host3.png", fallbackEmoji: "👑" }
 };
 
 // The editable, grouped question bank is defined in prezentacia.html.
 const CHALLENGES = [
   {
+    kind: "sort",
     title: "🔢 SORTING: NEAREST TO FARTHEST",
     description: "Put the planets in order of their distance from the Sun.",
     prompts: ["Choose the first planet", "Choose the second planet", "Choose the third planet"],
@@ -15,6 +16,7 @@ const CHALLENGES = [
     correct: [2, 1, 0]
   },
   {
+    kind: "match",
     title: "🔗 MATCHING: COUNTRIES AND CAPITALS",
     description: "Match each country to its capital on your phone.",
     prompts: ["Slovakia", "Austria", "Czechia"],
@@ -110,10 +112,10 @@ function snapshot(playerId) {
     q: state.currentQ.q, options: state.currentQ.options, correct: state.currentQ.correct, selected: p.answer
   });
   if (state.phase === "challenge") Object.assign(data, {
-    challenge: { title: state.challenge.title, prompts: state.challenge.prompts, options: state.challenge.options },
+    challenge: { kind: state.challenge.kind, title: state.challenge.title, prompts: state.challenge.prompts, options: state.challenge.options },
     answered: p.answer !== null
   });
-  if (state.phase === "winner") data.winner = state.winner;
+  if (state.phase === "winner") { data.winner = state.winner; data.winnerAvatar = state.winnerAvatar; }
   return data;
 }
 function syncAll() {
@@ -146,6 +148,9 @@ function countdown(duration, update, done) {
 }
 function allAnswered(field) {
   return Object.values(state.players).every(p => p[field] !== null);
+}
+function speedPoints(maximum, duration, receivedAt) {
+  return Math.max(1, Math.ceil(maximum * (state.deadline - receivedAt) / duration));
 }
 function initConnection() {
   if (SUPABASE_URL.includes("SEM_VLOZ") || SUPABASE_ANON_KEY.includes("SEM_VLOZ") || !window.supabase) {
@@ -186,25 +191,18 @@ function initConnection() {
     } else if ((state.phase === "question" || state.phase === "pyramid") && payload.type === "answer" &&
       p.answer === null && Number.isInteger(payload.value) && payload.value >= 0 && payload.value < 4) {
       p.answer = payload.value;
-      if (payload.value === state.currentQ.correct) {
-        if (state.phase === "question") {
-          p.score += Math.max(100, Math.round(1000 * (state.deadline - Date.now()) / state.questionDuration));
-          renderPlayers();
-        } else {
-          p.step++;
-          renderPyramid();
-          setModerator(3, `${p.name} climbs one step higher!`);
-          if (p.step >= 7) { state.winnerCandidate = p.id; closePyramidQuestion(); return; }
-        }
-      }
+      const receivedAt = Date.now();
+      p.answerOrder = ++state.answerSequence;
+      p.pendingPoints = state.phase === "question" && payload.value === state.currentQ.correct ?
+        speedPoints(1000, state.questionDuration, receivedAt) : 0;
       send("state", snapshot(p.id));
       if (allAnswered("answer")) state.phase === "question" ? closeQuestion() : closePyramidQuestion();
     } else if (state.phase === "challenge" && payload.type === "challenge" && p.answer === null &&
       Array.isArray(payload.value) && payload.value.length === state.challenge.correct.length &&
       payload.value.every((v, i) => Number.isInteger(v) && v >= 0 && v < state.challenge.options[i].length)) {
       p.answer = payload.value;
-      if (payload.value.every((v, i) => v === state.challenge.correct[i])) p.score += 500;
-      renderPlayers();
+      p.pendingPoints = payload.value.every((v, i) => v === state.challenge.correct[i]) ?
+        speedPoints(500, state.challengeDuration, Date.now()) : 0;
       send("state", snapshot(p.id));
       if (allAnswered("answer")) closeChallenge();
     }
@@ -317,7 +315,8 @@ function pickQuestion(category) {
 function startQuestionPhase(category) {
   phase("question_reading", 0);
   state.currentQ = pickQuestion(category);
-  Object.values(state.players).forEach(p => { p.answer = null; });
+  state.answerSequence = 0;
+  Object.values(state.players).forEach(p => { p.answer = null; p.pendingPoints = 0; });
   el("qCategoryBadge").textContent = `${state.currentQ.icon} ${state.currentQ.category.toUpperCase()}${state.currentQuestionWasUsed ? " • PLAYED ✓" : ""}`;
   el("qText").textContent = state.currentQ.q;
   el("qOptions").innerHTML = "";
@@ -353,6 +352,8 @@ function closeQuestion() {
 }
 function revealAnswer() {
   if (state.phase !== "question" || !state.closed) return;
+  Object.values(state.players).forEach(p => { p.score += p.pendingPoints; p.pendingPoints = 0; });
+  renderPlayers();
   phase("reveal", 0);
   state.currentQ.options.forEach((_, i) => el(`opt-${i}`).classList.add(i === state.currentQ.correct ? "correct" : "wrong"));
   el("questionStatus").textContent = "ANSWER REVEALED – WAITING FOR HOST";
@@ -395,17 +396,30 @@ function hostTransition(id, speech, next) {
   syncAll();
 }
 function startChallenge() {
-  phase("challenge", 20000);
+  state.challengeDuration = 20000;
+  phase("challenge", state.challengeDuration);
   state.challenge = CHALLENGES[state.round === 2 ? 0 : 1];
-  Object.values(state.players).forEach(p => { p.answer = null; });
+  Object.values(state.players).forEach(p => { p.answer = null; p.pendingPoints = 0; });
   showScreen("screen-challenge");
   el("challengeStatus").textContent = "";
   el("challengeTitle").textContent = state.challenge.title;
-  el("challengeText").textContent = `${state.challenge.description} A correct answer earns 500 points.`;
+  el("challengeText").textContent = `${state.challenge.description} Faster correct answers earn up to 500 points.`;
+  renderChallengeBoard(false);
   // Druhý moderátor nastupuje pri prechode do druhej polovice.
   setModerator(2, "It's a quick challenge! Get it right for bonus points.");
   syncAll();
-  countdown(20000, ms => { el("challengeTimer").textContent = Math.ceil(ms / 1000); }, closeChallenge);
+  countdown(state.challengeDuration, ms => { el("challengeTimer").textContent = Math.ceil(ms / 1000); }, closeChallenge);
+}
+function renderChallengeBoard(revealed) {
+  const challenge = state.challenge;
+  if (revealed) {
+    el("challengeBoard").innerHTML = challenge.prompts.map((prompt, i) =>
+      `<div class="challenge-result"><span>${escapeHTML(prompt)}</span><b aria-hidden="true">→</b><strong>${escapeHTML(challenge.options[i][challenge.correct[i]])}</strong></div>`).join("");
+  } else {
+    el("challengeBoard").innerHTML = `<div class="challenge-stage-column">${challenge.prompts.map(prompt =>
+      `<div>${escapeHTML(prompt)}</div>`).join("")}</div><div class="challenge-stage-link" aria-hidden="true">↔</div><div class="challenge-stage-column">${challenge.options[0].map(option =>
+      `<div>${escapeHTML(option)}</div>`).join("")}</div>`;
+  }
 }
 function closeChallenge() {
   if (state.phase !== "challenge" || state.closed) return;
@@ -417,8 +431,11 @@ function closeChallenge() {
 }
 function revealChallenge() {
   if (state.phase !== "challenge" || !state.closed) return;
+  Object.values(state.players).forEach(p => { p.score += p.pendingPoints; p.pendingPoints = 0; });
+  renderPlayers();
   phase("challenge_reveal", 0);
-  el("challengeText").textContent = `Correct: ${state.challenge.correct.map((v, i) => state.challenge.options[i][v]).join(" → ")}.`;
+  el("challengeText").textContent = "The correct connections are:";
+  renderChallengeBoard(true);
   el("challengeStatus").textContent = "RESULT REVEALED – WAITING FOR HOST";
   showNext("CONTINUE ▶");
   syncAll();
@@ -459,7 +476,8 @@ function nextPyramidQuestion() {
   state.winnerCandidate = null;
   state.currentQ = pickQuestion();
   state.attacks = {};
-  Object.values(state.players).forEach(p => { p.answer = null; });
+  state.answerSequence = 0;
+  Object.values(state.players).forEach(p => { p.answer = null; p.answerOrder = null; });
   el("pyrQuestionBox").textContent = `${state.currentQuestionWasUsed ? "PLAYED ✓ • " : ""}${state.currentQ.q}`;
   el("pyrOptions").innerHTML = "";
   el("pyramidStatus").textContent = "READ THE QUESTION – WAITING FOR HOST";
@@ -478,13 +496,18 @@ function closePyramidQuestion() {
   if (state.phase !== "pyramid" || state.closed) return;
   clearInterval(state.timer);
   state.closed = true;
-  el("pyramidStatus").textContent = state.winnerCandidate ?
-    "SUMMIT REACHED – WAITING FOR HOST" : "ANSWERS CLOSED – WAITING FOR HOST";
+  el("pyramidStatus").textContent = "ANSWERS CLOSED – WAITING FOR HOST";
   showNext("REVEAL ANSWER ▶");
   syncAll();
 }
 function revealPyramidAnswer() {
   if (state.phase !== "pyramid" || !state.closed) return;
+  const correctPlayers = Object.values(state.players)
+    .filter(p => p.answer === state.currentQ.correct)
+    .sort((a, b) => a.answerOrder - b.answerOrder);
+  correctPlayers.forEach(p => { p.step++; });
+  state.winnerCandidate = correctPlayers.find(p => p.step >= 7)?.id || null;
+  renderPyramid();
   phase("pyramid_reveal", 0);
   state.currentQ.options.forEach((_, i) => el(`pyr-opt-${i}`).classList.add(i === state.currentQ.correct ? "correct" : "wrong"));
   el("pyramidStatus").textContent = "ANSWER REVEALED – WAITING FOR HOST";
@@ -494,7 +517,9 @@ function revealPyramidAnswer() {
 function finishGame(player) {
   phase("winner", 0);
   state.winner = player.name;
+  state.winnerAvatar = player.avatar;
   el("winnerName").textContent = player.name;
+  el("winnerAvatar").innerHTML = characterImage(player.avatar);
   showScreen("screen-winner");
   setModerator(3, `We have a winner! Congratulations, ${player.name}!`);
   syncAll();

@@ -1,12 +1,15 @@
 const DEFAULT_CATEGORY_META = {
   horses: { name: "Horses", icon: "🐎" },
-  mushrooms: { name: "Mushrooms", icon: "🍄" },
+  mushrooms: { name: "Animals", icon: "🦊" },
   movies: { name: "Movies", icon: "🎬" },
   sports: { name: "Sports", icon: "🏆" }
 };
 const BANK_KEY = "knowledge-show-question-bank-v1";
 const CATALOG_KEY = "knowledge-show-catalog-v2";
 const USED_KEY = "knowledge-show-used-questions-v1";
+const BACKUP_KEY = "knowledge-show-backup-before-2026-12-30";
+const QUESTION_SET = "2026-12-30";
+const LEGACY_CATEGORY_META = { ...DEFAULT_CATEGORY_META, mushrooms: { name: "Mushrooms", icon: "🍄" } };
 const editor = document.getElementById("questionEditor");
 const editorStatus = document.getElementById("editorStatus");
 let editorMessage = "";
@@ -59,28 +62,40 @@ function readCatalog(data) {
   } else {
     if (!data || typeof data !== "object" || Array.isArray(data)) throw new Error("Invalid question bank.");
     for (const [key, items] of Object.entries(data)) {
-      if (!Object.hasOwn(DEFAULT_CATEGORY_META, key)) throw new Error("Legacy JSON must use the original category keys.");
+      if (!Object.hasOwn(LEGACY_CATEGORY_META, key)) throw new Error("Legacy JSON must use the original category keys.");
       bank[key] = items;
-      meta[key] = structuredClone(DEFAULT_CATEGORY_META[key]);
+      meta[key] = structuredClone(LEGACY_CATEGORY_META[key]);
     }
   }
   validateCatalog(bank, meta);
   return { bank, meta };
 }
 function exportCatalog(bank, meta) {
-  return { version: 2, categories: Object.fromEntries(Object.keys(bank).map(key =>
+  return { version: 2, questionSet: QUESTION_SET, categories: Object.fromEntries(Object.keys(bank).map(key =>
     [key, { ...meta[key], questions: bank[key] }])) };
 }
 try {
   const saved = localStorage.getItem(CATALOG_KEY);
   const legacy = localStorage.getItem(BANK_KEY);
-  if (saved !== null || legacy !== null) {
-    const catalog = readCatalog(JSON.parse(saved !== null ? saved : legacy));
+  const savedUsed = localStorage.getItem(USED_KEY);
+  let parsed = null;
+  if (saved !== null) {
+    try { parsed = JSON.parse(saved); }
+    catch (error) { editorNotice(`Could not read the previous question bank: ${error.message}. It will be backed up before replacement.`); }
+  }
+  if (parsed?.questionSet === QUESTION_SET) {
+    const catalog = readCatalog(parsed);
     questionBank = catalog.bank;
     CATEGORY_META = catalog.meta;
+  } else {
+    if ((saved !== null || legacy !== null || savedUsed !== null) && localStorage.getItem(BACKUP_KEY) === null) {
+      localStorage.setItem(BACKUP_KEY, JSON.stringify({ catalog: saved, legacy, used: savedUsed }));
+    }
+    localStorage.setItem(CATALOG_KEY, JSON.stringify(exportCatalog(questionBank, CATEGORY_META)));
+    localStorage.removeItem(USED_KEY);
   }
 } catch (error) {
-  editorNotice(`Could not load saved questions: ${error.message}`);
+  editorNotice(`Could not update or load saved questions: ${error.message}`);
 }
 try {
   const savedUsed = localStorage.getItem(USED_KEY);
@@ -155,6 +170,10 @@ function updateCategoryForm() {
 document.getElementById("editorOpen").addEventListener("click", () => {
   renderEditor();
   updateCategoryForm();
+  try {
+    const backup = JSON.parse(localStorage.getItem(BACKUP_KEY) || "null");
+    document.getElementById("restoreQuestions").hidden = !backup || !(backup.catalog || backup.legacy);
+  } catch (error) { editorNotice(`Could not read the previous question backup: ${error.message}`); }
   editorStatus.textContent = editorMessage;
   editor.showModal();
 });
@@ -257,6 +276,23 @@ document.getElementById("importQuestions").addEventListener("click", () => {
     updateCategoryForm();
     editorNotice("JSON imported.");
   } catch (error) { editorNotice(`Import failed: ${error.message}`); }
+});
+document.getElementById("restoreQuestions").addEventListener("click", () => {
+  try {
+    if (!categoriesEditable()) throw new Error("Restore categories between games, not during an active game.");
+    const backup = JSON.parse(localStorage.getItem(BACKUP_KEY));
+    if (!backup || !(backup.catalog || backup.legacy)) throw new Error("No previous question bank is available.");
+    const catalog = readCatalog(JSON.parse(backup.catalog || backup.legacy));
+    const ids = backup.used === null ? [] : JSON.parse(backup.used);
+    if (!Array.isArray(ids) || ids.some(id => typeof id !== "string")) throw new Error("Previous used-question markers are invalid.");
+    if (!confirm("Replace the current questions and used markers with the previous backup? Export the current bank first.")) return;
+    saveCatalog(catalog.bank, catalog.meta, true);
+    localStorage.setItem(USED_KEY, JSON.stringify(ids));
+    playedIds = new Set(ids);
+    clearQuestionForm();
+    updateCategoryForm();
+    editorNotice("Previous questions and used markers restored.");
+  } catch (error) { editorNotice(`Could not restore previous questions: ${error.message}`); }
 });
 document.getElementById("resetUsed").addEventListener("click", () => {
   try {
