@@ -1,8 +1,8 @@
 // Drop transparent PNG artwork into these paths; emoji remain as fallbacks.
 const MODERATORS = {
-  1: { name: "Alex", image: "./assets/host1.png", fallbackEmoji: "🎤" },
-  2: { name: "Maria", image: "./assets/host2.png", fallbackEmoji: "🎮" },
-  3: { name: "Victor", image: "./assets/host3.png", fallbackEmoji: "👑" }
+  1: { name: "Leo", image: "./assets/host1.png", fallbackEmoji: "🎤" },
+  2: { name: "Mario", image: "./assets/host2.png", fallbackEmoji: "🎮" },
+  3: { name: "Stelly", image: "./assets/host3.png", fallbackEmoji: "👑" }
 };
 
 // The editable, grouped question bank is defined in prezentacia.html.
