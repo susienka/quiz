@@ -127,3 +127,4 @@ const QUESTIONS = [
     correct: 0
   }
 ];
+window.QUESTIONS = QUESTIONS;
