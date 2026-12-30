@@ -1,0 +1,296 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>New Year Quiz - Presentation</title>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="otazky.js"></script>
+  <style>
+    :root {
+      --bg: #13092d;
+      --card: #21124c;
+      --red: #e21b3c;
+      --blue: #1368ce;
+      --yellow: #d89e00;
+      --green: #26890c;
+      --accent: #ff477e;
+    }
+    * { box-sizing: border-box; font-family: 'Segoe UI', system-ui, sans-serif; }
+    body {
+      margin: 0;
+      background: radial-gradient(circle at top, #2d1466, var(--bg));
+      color: #fff;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      padding: 20px;
+    }
+    header {
+      width: 100%;
+      max-width: 1100px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 20px;
+    }
+    .badge {
+      background: rgba(255,255,255,0.12);
+      padding: 8px 16px;
+      border-radius: 999px;
+      font-weight: 700;
+      font-size: 1rem;
+    }
+    .container {
+      width: 100%;
+      max-width: 1100px;
+      background: rgba(33, 18, 76, 0.9);
+      border-radius: 20px;
+      padding: 32px;
+      box-shadow: 0 20px 50px rgba(0,0,0,0.45);
+      text-align: center;
+    }
+    h1 { font-size: 2.5rem; margin-top: 0; }
+    .question-text { font-size: 2rem; font-weight: 800; margin: 20px 0 32px; line-height: 1.3; }
+    .grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 16px;
+      margin-bottom: 24px;
+    }
+    .opt {
+      padding: 24px;
+      border-radius: 14px;
+      font-size: 1.35rem;
+      font-weight: 700;
+      display: flex;
+      align-items: center;
+      justify-content: flex-start;
+      gap: 14px;
+      text-align: left;
+      transition: transform 0.2s, opacity 0.3s;
+    }
+    .opt-0 { background: var(--red); }
+    .opt-1 { background: var(--blue); }
+    .opt-2 { background: var(--yellow); color: #111; }
+    .opt-3 { background: var(--green); }
+    .opt.dim { opacity: 0.25; }
+    .opt.correct-highlight {
+      outline: 5px solid #fff;
+      transform: scale(1.03);
+      box-shadow: 0 0 25px rgba(255,255,255,0.7);
+    }
+    .players-list {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 12px;
+      justify-content: center;
+      margin: 24px 0;
+    }
+    .player-pill {
+      background: rgba(255,255,255,0.15);
+      padding: 10px 20px;
+      border-radius: 12px;
+      font-size: 1.15rem;
+      font-weight: 700;
+    }
+    .controls {
+      margin-top: 24px;
+      display: flex;
+      gap: 12px;
+      justify-content: center;
+      flex-wrap: wrap;
+    }
+    button {
+      background: var(--accent);
+      color: #fff;
+      border: none;
+      padding: 14px 28px;
+      font-size: 1.1rem;
+      font-weight: 800;
+      border-radius: 12px;
+      cursor: pointer;
+      transition: transform 0.1s;
+    }
+    button:hover { transform: scale(1.04); }
+    button.secondary { background: rgba(255,255,255,0.18); }
+    button.danger { background: #b91c1c; }
+    .lb-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      background: rgba(255,255,255,0.1);
+      padding: 14px 24px;
+      border-radius: 12px;
+      margin: 10px auto;
+      max-width: 700px;
+      font-size: 1.3rem;
+      font-weight: 700;
+    }
+    .lb-row:first-child { background: linear-gradient(90deg, #f59e0b, #d97706); color: #111; }
+    .streak-badge { font-size: 1rem; margin-left: 8px; }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="badge">🎆 New Year Quiz 2027</div>
+    <div class="badge" id="progressBadge">Lobby</div>
+  </header>
+
+  <div class="container" id="app">Loading...</div>
+
+  <script>
+    // ======= SEM VLOŽ SVOJE SUPABASE ÚDAJE =======
+    const SUPABASE_URL = "https://hrsiayvckrwwdkogxivi.supabase.co";
+    const SUPABASE_KEY = "sb_publishable_MDHrdFP6C0M9LIA9Gvwi7Q_ooxqAejw";
+    // ============================================
+
+    const sb = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+
+    let gameState = { status: 'lobby', current_question: 0 };
+    let players = [];
+    const shapes = ['▲', '◆', '●', '■'];
+
+    async function fetchData() {
+      const [{ data: gs }, { data: pl }] = await Promise.all([
+        sb.from('game_state').select('*').eq('id', 1).single(),
+        sb.from('players').select('*').order('score', { ascending: false })
+      ]);
+      if (gs) gameState = gs;
+      if (pl) players = pl;
+      render();
+    }
+
+    async function setGameState(status, current_question = gameState.current_question) {
+      await sb.from('game_state').update({
+        status,
+        current_question,
+        updated_at: new Date().toISOString()
+      }).eq('id', 1);
+      gameState.status = status;
+      gameState.current_question = current_question;
+      render();
+    }
+
+    async function resetGame() {
+      if (!confirm("Reset entire game and delete all players?")) return;
+      await sb.from('players').delete().neq('code', '');
+      await setGameState('lobby', 0);
+      fetchData();
+    }
+
+    function render() {
+      const app = document.getElementById('app');
+      const badge = document.getElementById('progressBadge');
+      const qIndex = gameState.current_question;
+      const q = QUESTIONS[qIndex];
+
+      if (gameState.status === 'lobby') {
+        badge.textContent = `Lobby • ${players.length} Players`;
+        app.innerHTML = `
+          <h1>Join the Quiz!</h1>
+          <p style="font-size:1.25rem; opacity:0.85;">Open <strong>hra.html</strong> on your phone and enter your name / code.</p>
+          <div class="players-list">
+            ${players.length ? players.map(p => `<div class="player-pill">🎉 ${escapeHtml(p.name)}</div>`).join('') : '<p style="opacity:0.6;">Waiting for players...</p>'}
+          </div>
+          <div class="controls">
+            <button onclick="setGameState('question', 0)">Start Quiz (${QUESTIONS.length} Questions)</button>
+            <button class="danger" onclick="resetGame()">Reset Lobby</button>
+          </div>
+        `;
+        return;
+      }
+
+      if (gameState.status === 'question' && q) {
+        const answeredCount = players.filter(p => p.last_question_answered === qIndex).length;
+        badge.textContent = `Question ${qIndex + 1} / ${QUESTIONS.length} • Answered: ${answeredCount}/${players.length}`;
+        app.innerHTML = `
+          <div class="question-text">${escapeHtml(q.q)}</div>
+          <div class="grid">
+            ${q.options.map((opt, i) => `
+              <div class="opt opt-${i}">
+                <span>${shapes[i]}</span>
+                <span>${escapeHtml(opt)}</span>
+              </div>
+            `).join('')}
+          </div>
+          <div class="controls">
+            <button onclick="setGameState('results', ${qIndex})">Show Correct Answer</button>
+          </div>
+        `;
+        return;
+      }
+
+      if (gameState.status === 'results' && q) {
+        badge.textContent = `Answer ${qIndex + 1} / ${QUESTIONS.length}`;
+        app.innerHTML = `
+          <div class="question-text">${escapeHtml(q.q)}</div>
+          <div class="grid">
+            ${q.options.map((opt, i) => `
+              <div class="opt opt-${i} ${i === q.correct ? 'correct-highlight' : 'dim'}">
+                <span>${shapes[i]}</span>
+                <span>${escapeHtml(opt)} ${i === q.correct ? '✅' : ''}</span>
+              </div>
+            `).join('')}
+          </div>
+          <div class="controls">
+            <button onclick="setGameState('leaderboard', ${qIndex})">Show Leaderboard</button>
+          </div>
+        `;
+        return;
+      }
+
+      if (gameState.status === 'leaderboard') {
+        badge.textContent = `Leaderboard after Q${qIndex + 1}`;
+        const isLast = qIndex + 1 >= QUESTIONS.length;
+        app.innerHTML = `
+          <h1>🏆 Leaderboard</h1>
+          <div>
+            ${players.map((p, idx) => `
+              <div class="lb-row">
+                <span>#${idx + 1} ${escapeHtml(p.name)} ${p.streak > 2 ? `<span class="streak-badge">🔥 ${p.streak}x Streak (2x pts!)</span>` : (p.streak > 0 ? `<span class="streak-badge">(${p.streak} in a row)</span>` : '')}</span>
+                <span>${p.score} pts</span>
+              </div>
+            `).join('')}
+          </div>
+          <div class="controls">
+            ${isLast
+              ? `<button onclick="setGameState('finished', ${qIndex})">Finish Quiz 🎉</button>`
+              : `<button onclick="setGameState('question', ${qIndex + 1})">Next Question →</button>`
+            }
+          </div>
+        `;
+        return;
+      }
+
+      if (gameState.status === 'finished') {
+        badge.textContent = `Final Results`;
+        app.innerHTML = `
+          <h1>🎆 Happy New Year! Final Winners 🎆</h1>
+          <div>
+            ${players.map((p, idx) => `
+              <div class="lb-row">
+                <span>${idx === 0 ? '👑 ' : '#' + (idx + 1) + ' '}${escapeHtml(p.name)}</span>
+                <span>${p.score} pts</span>
+              </div>
+            `).join('')}
+          </div>
+          <div class="controls">
+            <button class="danger" onclick="resetGame()">New Game / Reset</button>
+          </div>
+        `;
+      }
+    }
+
+    function escapeHtml(str) {
+      return String(str).replace(/[&<>"']/g, s => ({
+        '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'
+      }[s]));
+    }
+
+    fetchData();
+    setInterval(fetchData, 2000);
+  </script>
+</body>
+</html>
