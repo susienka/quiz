@@ -1,0 +1,278 @@
+const el = id => document.getElementById(id);
+const escapeHTML = value => String(value).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+let channel = null;
+let playerId = "";
+let name = "";
+let avatar = "";
+let connected = false;
+let accepted = false;
+let current = null;
+let pending = null;
+let joinInterval = null;
+let joinTimeout = null;
+let selectedAttack = "goo";
+let iceRemaining = 0;
+let effectQueue = [];
+let challengeAnswers = [];
+
+function showScreen(id) {
+  document.querySelectorAll(".screen").forEach(s => s.classList.toggle("active", s.id === id));
+}
+function setStatus(text) {
+  el(accepted ? "gameStatus" : "joinStatus").textContent = text;
+}
+function send(event, payload) {
+  if (!connected || !channel) { setStatus("Connection lost. Waiting to reconnect."); return; }
+  channel.send({ type: "broadcast", event, payload }).then(result => {
+    if (result !== "ok") setStatus("Could not send message; retrying.");
+  }).catch(() => setStatus("Could not send message; retrying."));
+}
+function sendJoin() {
+  send("join", { id: playerId, name, avatar });
+}
+function action(type, value, extra = {}) {
+  if (!current) return;
+  pending = { id: playerId, phaseId: current.phaseId, type, value, ...extra };
+  send("action", pending);
+}
+function joinGame() {
+  const code = el("roomInput").value.trim();
+  name = el("nameInput").value.trim();
+  avatar = el("avatarInput").value;
+  if (!/^\d{4}$/.test(code) || !name || name.length > 16) {
+    setStatus("Enter a 4-digit room code and a name (up to 16 characters).");
+    return;
+  }
+  if (SUPABASE_URL.includes("SEM_VLOZ") || SUPABASE_ANON_KEY.includes("SEM_VLOZ") || !window.supabase) {
+    setStatus("Add your Supabase settings to both HTML files and reload.");
+    return;
+  }
+  let sb;
+  try { sb = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY); }
+  catch (error) { setStatus(`Invalid Supabase configuration: ${error.message}`); return; }
+  const storageKey = `quiz-player-${code}`;
+  playerId = sessionStorage.getItem(storageKey) || crypto.randomUUID();
+  sessionStorage.setItem(storageKey, playerId);
+  el("joinBtn").disabled = true;
+  setStatus("Connecting to the room…");
+  channel = sb.channel(`quiz-room-${code}`, { config: { broadcast: { self: false, ack: true } } });
+  channel.on("broadcast", { event: "state" }, ({ payload }) => {
+    if (!payload || payload.targetId !== playerId) return;
+    accepted = true;
+    clearTimeout(joinTimeout);
+    el("joinStatus").textContent = "";
+    setStatus("");
+    receiveState(payload);
+  }).on("broadcast", { event: "join_rejected" }, ({ payload }) => {
+    if (payload?.targetId !== playerId) return;
+    stopJoining(payload.reason);
+  }).subscribe((status, error) => {
+    connected = status === "SUBSCRIBED";
+    if (connected) {
+      setStatus(accepted ? "Reconnected." : "Looking for the host…");
+      sendJoin();
+    } else if (["CHANNEL_ERROR", "TIMED_OUT", "CLOSED"].includes(status)) {
+      setStatus(`Connection lost (${error?.message || status}). Check your internet.`);
+    }
+  });
+  joinInterval = setInterval(() => {
+    if (connected) {
+      sendJoin();
+      if (pending && current?.phaseId === pending.phaseId) send("action", pending);
+    }
+  }, 3000);
+  joinTimeout = setTimeout(() => {
+    if (!accepted) stopJoining("The host is not responding. Check the code, Supabase settings and main screen.");
+  }, 15000);
+}
+function stopJoining(message) {
+  clearInterval(joinInterval);
+  clearTimeout(joinTimeout);
+  connected = false;
+  if (channel) channel.unsubscribe();
+  channel = null;
+  el("joinBtn").disabled = false;
+  setStatus(message);
+}
+function receiveState(data) {
+  if (current && data.phaseId < current.phaseId) return;
+  const changed = !current || data.phaseId !== current.phaseId;
+  current = data;
+  if (pending && (pending.phaseId !== data.phaseId ||
+      (pending.type === "vote" && data.vote === pending.value) ||
+      (pending.type === "attack" && data.attacked) ||
+      (["answer", "challenge"].includes(pending.type) && data.answered))) pending = null;
+  if (!changed) {
+    if (data.phase === "doors") renderDoorStats(data);
+    return;
+  }
+  clearEffects();
+  if (data.phase === "doors" || data.phase === "opening") {
+    el("doorsList").innerHTML = data.doors.map((d, i) =>
+      `<button class="btn door${data.vote === i ? " selected" : ""}${data.phase === "opening" && data.openingDoor === i ? " winner" : ""}" ${data.phase === "opening" ? "disabled" : ""} data-category="${escapeHTML(d.key || d.name.toLowerCase())}" onclick="voteDoor(${i}, this)"><span class="mobile-door-icon">${escapeHTML(d.icon)}</span><span class="mobile-door-name">${escapeHTML(d.name.toUpperCase())}</span><span class="mobile-tokens" id="mobile-tokens-${i}"></span><span class="mobile-votes" id="mobile-votes-${i}">0%</span></button>`).join("");
+    showScreen("screen-doors");
+    renderDoorStats(data);
+  } else if (data.phase === "powerplay") {
+    el("targetsList").innerHTML = data.players.filter(p => p.id !== playerId).map(p =>
+      `<button class="btn" ${data.attacked ? "disabled" : ""} onclick="sendAttack('${escapeHTML(p.id)}', this)">${characterImage(p.avatar)} ${escapeHTML(p.name)}</button>`).join("");
+    showScreen("screen-powerplay");
+  } else if (data.phase === "question" || data.phase === "pyramid") {
+    el("qText").textContent = data.q;
+    el("optionsList").innerHTML = data.options.map((opt, i) =>
+      `<button class="btn opt" ${data.answered ? "disabled" : ""} onclick="submitAnswer(${i}, this)">${"ABCD"[i]}: ${escapeHTML(opt)}</button>`).join("");
+    showScreen("screen-question");
+    if (!data.answered) {
+      effectQueue = [...data.attacks];
+      nextEffect();
+    }
+  } else if (data.phase === "challenge") {
+    challengeAnswers = [];
+    el("challengeTitle").textContent = data.challenge.title;
+    showScreen("screen-challenge");
+    if (data.answered) {
+      el("challengeProgress").textContent = "Answer sent!";
+      el("challengeOptions").innerHTML = "";
+    } else renderChallenge();
+  } else if (data.phase === "winner") {
+    el("winnerText").textContent = `Winner: ${data.winner}!`;
+    showScreen("screen-winner");
+  } else {
+    el("waitText").textContent = data.phase === "lobby" ? `Welcome, ${name}! Waiting for the show to start.` :
+      data.phase === "opening" ? "The doors are opening!" : "Watch the main screen.";
+    showScreen("screen-wait");
+  }
+  function renderDoorStats(data) {
+    if (!data.doorStats) return;
+    data.doorStats.forEach((stats, i) => {
+      const votes = el(`mobile-votes-${i}`);
+      const tokens = el(`mobile-tokens-${i}`);
+      if (votes && tokens) {
+        votes.textContent = `${stats.percent}%`;
+        tokens.innerHTML = stats.voters.map(p => `<span title="${escapeHTML(p.name)}">${characterImage(p.avatar)}</span>`).join("");
+      }
+    });
+  }
+}
+function voteDoor(index, btn) {
+  document.querySelectorAll("#doorsList .btn").forEach(b => b.classList.remove("selected"));
+  btn.classList.add("selected");
+  action("vote", index);
+}
+function selectAttack(type, btn) {
+  selectedAttack = type;
+  document.querySelectorAll(".btn.pp").forEach(b => b.classList.remove("selected"));
+  btn.classList.add("selected");
+}
+function sendAttack(targetId, btn) {
+  document.querySelectorAll("#targetsList .btn").forEach(b => { b.disabled = true; });
+  btn.textContent = "Sending… ✅";
+  action("attack", selectedAttack, { targetId });
+}
+function submitAnswer(index, btn) {
+  document.querySelectorAll("#optionsList .btn").forEach(b => { b.disabled = true; });
+  btn.classList.add("selected");
+  action("answer", index);
+}
+function renderChallenge() {
+  const i = challengeAnswers.length;
+  const challenge = current.challenge;
+  el("challengeProgress").textContent = `${i + 1}/${challenge.prompts.length}: ${challenge.prompts[i]}`;
+  el("challengeOptions").innerHTML = challenge.options[i].map((option, index) =>
+    `<button class="btn opt" onclick="challengeChoice(${index})">${escapeHTML(option)}</button>`).join("");
+}
+function challengeChoice(index) {
+  challengeAnswers.push(index);
+  if (challengeAnswers.length < current.challenge.prompts.length) renderChallenge();
+  else {
+    el("challengeProgress").textContent = "Sending answer…";
+    el("challengeOptions").innerHTML = "";
+    action("challenge", challengeAnswers);
+  }
+}
+function clearEffects() {
+  effectQueue = [];
+  el("gooCanvas").style.display = "none";
+  el("iceOverlay").style.display = "none";
+  el("bombOverlay").replaceChildren();
+}
+function nextEffect() {
+  const effect = effectQueue.shift();
+  if (effect === "goo") activateGoo();
+  if (effect === "ice") activateIce();
+  if (effect === "bomb") activateBombs();
+}
+function activateGoo() {
+  const canvas = el("gooCanvas");
+  canvas.width = window.innerWidth;
+  canvas.height = window.innerHeight;
+  canvas.style.display = "block";
+  const ctx = canvas.getContext("2d", { willReadFrequently: true });
+  ctx.globalCompositeOperation = "source-over";
+  const slime = ctx.createLinearGradient(0, 0, canvas.width, canvas.height);
+  slime.addColorStop(0, "rgba(180, 255, 66, 0.98)");
+  slime.addColorStop(0.45, "rgba(61, 235, 32, 0.98)");
+  slime.addColorStop(1, "rgba(10, 151, 54, 0.98)");
+  ctx.fillStyle = slime;
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  ctx.fillStyle = "#073b18";
+  ctx.font = "bold 22px sans-serif";
+  ctx.textAlign = "center";
+  ctx.fillText("WIPE AWAY THE SLIME!", canvas.width / 2, canvas.height / 2);
+  ctx.globalCompositeOperation = "destination-out";
+  let down = false;
+  let last = null;
+  let moves = 0;
+  function erase(e) {
+    if (!down) return;
+    e.preventDefault();
+    ctx.lineWidth = 90;
+    ctx.lineCap = "round";
+    ctx.beginPath();
+    ctx.moveTo(last?.x ?? e.clientX, last?.y ?? e.clientY);
+    ctx.lineTo(e.clientX + 0.01, e.clientY + 0.01);
+    ctx.stroke();
+    last = { x: e.clientX, y: e.clientY };
+    if (++moves % 8 !== 0) return;
+    const pixels = ctx.getImageData(0, 0, canvas.width, canvas.height).data;
+    let cleared = 0, total = 0;
+    for (let y = 0; y < canvas.height; y += 20) {
+      for (let x = 0; x < canvas.width; x += 20) {
+        total++;
+        if (pixels[(y * canvas.width + x) * 4 + 3] < 30) cleared++;
+      }
+    }
+    if (cleared / total >= 0.35) {
+      canvas.style.display = "none";
+      down = false;
+      nextEffect();
+    }
+  }
+  canvas.onpointerdown = e => { down = true; last = null; canvas.setPointerCapture(e.pointerId); erase(e); };
+  canvas.onpointermove = erase;
+  canvas.onpointerup = () => { down = false; last = null; };
+  canvas.onpointercancel = () => { down = false; last = null; };
+}
+function activateIce() {
+  iceRemaining = 5;
+  el("iceTaps").textContent = iceRemaining;
+  el("iceOverlay").style.display = "flex";
+}
+function tapIce() {
+  if (--iceRemaining <= 0) {
+    el("iceOverlay").style.display = "none";
+    nextEffect();
+  } else el("iceTaps").textContent = iceRemaining;
+}
+function activateBombs() {
+  const wrap = el("bombOverlay");
+  wrap.replaceChildren();
+  for (let i = 0; i < 5; i++) {
+    const button = document.createElement("button");
+    button.className = "bomb-badge";
+    button.textContent = "💣";
+    button.setAttribute("aria-label", "Remove bomb");
+    button.style.cssText = `left:${8 + (i % 3) * 30}%;top:${25 + Math.floor(i / 3) * 23}%;pointer-events:auto;background:none;border:0;cursor:pointer`;
+    button.onclick = () => { button.remove(); if (!wrap.children.length) nextEffect(); };
+    wrap.appendChild(button);
+  }
+}
