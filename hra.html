@@ -3,36 +3,62 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>New Year Quiz - Play</title>
+  <title>New Year Quiz 2027 • Controller</title>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="otazky.js"></script>
   <style>
     :root {
-      --bg: #13092d;
-      --red: #e21b3c;
-      --blue: #1368ce;
-      --yellow: #d89e00;
-      --green: #26890c;
-      --accent: #ff477e;
+      --bg-0: #070514;
+      --bg-1: #140b36;
+      --glass: rgba(22, 15, 52, 0.78);
+      --glass-border: rgba(255, 255, 255, 0.16);
+      --gold: #ffd166;
+      --pink: #ff4d8d;
     }
-    * { box-sizing: border-box; font-family: 'Segoe UI', system-ui, sans-serif; }
+    * { box-sizing: border-box; font-family: 'Inter', 'Segoe UI', system-ui, sans-serif; }
     body {
       margin: 0;
-      background: var(--bg);
-      color: #fff;
       min-height: 100vh;
+      color: #fff;
+      background:
+        radial-gradient(circle at 20% 10%, rgba(255, 77, 141, 0.25), transparent 45%),
+        radial-gradient(circle at 85% 90%, rgba(56, 189, 248, 0.2), transparent 45%),
+        linear-gradient(160deg, var(--bg-0), var(--bg-1));
       display: flex;
       flex-direction: column;
+      overflow-x: hidden;
+    }
+    #fxCanvas {
+      position: fixed;
+      inset: 0;
+      width: 100vw;
+      height: 100vh;
+      pointer-events: none;
+      z-index: 0;
     }
     .topbar {
-      background: rgba(255,255,255,0.08);
-      padding: 12px 16px;
+      position: relative;
+      z-index: 2;
+      background: var(--glass);
+      border-bottom: 1px solid var(--glass-border);
+      backdrop-filter: blur(14px);
+      padding: 14px 18px;
       display: flex;
       justify-content: space-between;
       align-items: center;
-      font-weight: 700;
+      font-weight: 800;
+    }
+    .score-chip {
+      background: rgba(255, 209, 102, 0.16);
+      border: 1px solid rgba(255, 209, 102, 0.5);
+      color: var(--gold);
+      padding: 5px 12px;
+      border-radius: 999px;
+      font-size: 0.92rem;
     }
     .main {
+      position: relative;
+      z-index: 1;
       flex: 1;
       display: flex;
       flex-direction: column;
@@ -41,69 +67,102 @@
       padding: 20px;
       text-align: center;
     }
+    .card {
+      width: 100%;
+      max-width: 380px;
+      background: var(--glass);
+      border: 1px solid var(--glass-border);
+      backdrop-filter: blur(16px);
+      border-radius: 24px;
+      padding: 28px 22px;
+      box-shadow: 0 22px 60px rgba(0,0,0,0.45);
+    }
+    h1 {
+      margin: 0 0 8px;
+      font-size: 2rem;
+      font-weight: 950;
+      background: linear-gradient(95deg, #fff, var(--gold), var(--pink));
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+    }
     input {
       width: 100%;
-      max-width: 320px;
-      padding: 14px;
-      border-radius: 12px;
-      border: none;
-      font-size: 1.15rem;
+      padding: 15px 16px;
+      border-radius: 14px;
+      border: 1px solid rgba(255,255,255,0.2);
+      background: rgba(255,255,255,0.96);
+      color: #111;
+      font-size: 1.12rem;
+      font-weight: 700;
       text-align: center;
-      margin: 12px 0;
+      margin: 14px 0;
+      outline: none;
     }
     .join-btn {
       width: 100%;
-      max-width: 320px;
-      background: var(--accent);
+      background: linear-gradient(135deg, var(--pink), #9333ea);
       color: #fff;
-      border: none;
-      padding: 14px;
-      font-size: 1.15rem;
-      font-weight: 800;
-      border-radius: 12px;
+      border: 1px solid rgba(255,255,255,0.22);
+      padding: 15px;
+      font-size: 1.12rem;
+      font-weight: 850;
+      border-radius: 14px;
       cursor: pointer;
+      box-shadow: 0 12px 26px rgba(255, 77, 141, 0.35);
     }
     .pad-grid {
       width: 100%;
-      height: 60vh;
+      max-width: 520px;
+      height: 62vh;
       display: grid;
       grid-template-columns: 1fr 1fr;
       grid-template-rows: 1fr 1fr;
-      gap: 12px;
+      gap: 14px;
     }
     .pad-btn {
-      border: none;
-      border-radius: 16px;
-      font-size: 2.5rem;
+      border: 1px solid rgba(255,255,255,0.25);
+      border-radius: 22px;
+      font-size: 2.6rem;
       color: #fff;
       font-weight: 900;
       cursor: pointer;
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      justify-content: center;
-      gap: 6px;
+      box-shadow: 0 14px 30px rgba(0,0,0,0.35), inset 0 1px 0 rgba(255,255,255,0.25);
+      transition: transform 0.1s ease;
     }
-    .pad-btn small { font-size: 1rem; font-weight: 700; }
-    .pad-0 { background: var(--red); }
-    .pad-1 { background: var(--blue); }
-    .pad-2 { background: var(--yellow); color: #111; }
-    .pad-3 { background: var(--green); }
+    .pad-btn:active { transform: scale(0.95); }
+    .pad-0 { background: linear-gradient(135deg, #ff2a55, #b91c1c); }
+    .pad-1 { background: linear-gradient(135deg, #3b82f6, #1d4ed8); }
+    .pad-2 { background: linear-gradient(135deg, #facc15, #ca8a04); color: #121018; }
+    .pad-3 { background: linear-gradient(135deg, #22c55e, #15803d); }
     .result-box {
-      padding: 32px;
-      border-radius: 20px;
+      padding: 32px 24px;
+      border-radius: 24px;
       width: 100%;
-      max-width: 360px;
+      max-width: 380px;
+      border: 1px solid rgba(255,255,255,0.28);
+      box-shadow: 0 20px 50px rgba(0,0,0,0.45);
     }
-    .correct-bg { background: #16a34a; }
-    .wrong-bg { background: #dc2626; }
+    .correct-bg { background: linear-gradient(145deg, rgba(22,163,74,0.92), rgba(21,128,61,0.92)); }
+    .wrong-bg { background: linear-gradient(145deg, rgba(220,38,38,0.92), rgba(153,27,27,0.92)); }
+    .err-box {
+      background: rgba(220, 38, 38, 0.2);
+      border: 1px solid rgba(248, 113, 113, 0.7);
+      padding: 20px;
+      border-radius: 18px;
+      max-width: 420px;
+      font-size: 0.95rem;
+      word-break: break-word;
+    }
   </style>
 </head>
 <body>
+  <canvas id="fxCanvas"></canvas>
+
   <div class="topbar" id="topbar" style="display:none;">
     <span id="playerNameTop">Player</span>
-    <span id="playerScoreTop">0 pts</span>
+    <span class="score-chip" id="playerScoreTop">0 pts</span>
   </div>
+
   <div class="main" id="app">Loading...</div>
 
   <script>
@@ -112,19 +171,68 @@
     const SUPABASE_KEY = "sb_publishable_MDHrdFP6C0M9LIA9Gvwi7Q_ooxqAejw";
     // ============================================
 
-    const sb = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
     const shapes = ['▲', '◆', '●', '■'];
-
+    let sb = null;
     let playerCode = localStorage.getItem('ny_quiz_code') || null;
     let me = null;
     let gameState = null;
 
+    // Subtle fireworks on phone
+    const canvas = document.getElementById('fxCanvas');
+    const ctx = canvas.getContext('2d');
+    let sparks = [];
+    function resizeCanvas() { canvas.width = window.innerWidth; canvas.height = window.innerHeight; }
+    window.addEventListener('resize', resizeCanvas);
+    resizeCanvas();
+
+    function burst(intensity = 1) {
+      const colors = ['#ffd166', '#ff4d8d', '#38bdf8', '#4ade80'];
+      const cx = canvas.width * (0.25 + Math.random() * 0.5);
+      const cy = canvas.height * (0.2 + Math.random() * 0.35);
+      const c = colors[Math.floor(Math.random() * colors.length)];
+      for (let i = 0; i < 24 * intensity; i++) {
+        const a = (Math.PI * 2 * i) / (24 * intensity);
+        const sp = 1.5 + Math.random() * 3.5;
+        sparks.push({ x: cx, y: cy, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, alpha: 1, color: c });
+      }
+    }
+
+    function tickFx() {
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      sparks = sparks.filter(s => {
+        s.x += s.vx; s.y += s.vy; s.vy += 0.06; s.alpha -= 0.022;
+        if (s.alpha <= 0) return false;
+        ctx.globalAlpha = s.alpha;
+        ctx.beginPath(); ctx.arc(s.x, s.y, 2.4, 0, Math.PI * 2); ctx.fillStyle = s.color; ctx.fill();
+        ctx.globalAlpha = 1;
+        return true;
+      });
+      requestAnimationFrame(tickFx);
+    }
+    tickFx();
+
+    function showError(msg) {
+      document.getElementById('app').innerHTML = `
+        <div class="err-box">
+          <h3>⚠️ Connection Error</h3>
+          <p>${escapeHtml(msg)}</p>
+        </div>
+      `;
+    }
+
+    try {
+      sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+    } catch (e) {
+      showError(e.message || String(e));
+    }
+
     async function joinGame() {
+      if (!sb) return;
       const input = document.getElementById('codeInput');
       if (!input) return;
       const name = (input.value || '').trim();
       if (!name) return;
-      const code = name.toLowerCase().replace(/[^a-z0-9]/g, '_') + '_' + Math.floor(Math.random() * 100);
+      const code = name.toLowerCase().replace(/[^a-z0-9]/g, '_') + '_' + Math.floor(Math.random() * 1000);
 
       const { error } = await sb.from('players').insert([{
         code,
@@ -146,16 +254,15 @@
     }
 
     async function submitAnswer(idx) {
-      if (!gameState || !me) return;
+      if (!sb || !gameState || !me) return;
       const qIndex = gameState.current_question;
       if (me.last_question_answered === qIndex) return;
 
       const q = QUESTIONS[qIndex];
       const isCorrect = idx === q.correct;
-      let newStreak = isCorrect ? me.streak + 1 : 0;
-      // Viac ako 2 správne za sebou (čiže 3., 4., 5. ...) => 2x body (+20B)
-      let pointsEarned = isCorrect ? (newStreak > 2 ? 20 : 10) : 0;
-      let newScore = me.score + pointsEarned;
+      const newStreak = isCorrect ? me.streak + 1 : 0;
+      const pointsEarned = isCorrect ? (newStreak > 2 ? 20 : 10) : 0;
+      const newScore = me.score + pointsEarned;
 
       const { error } = await sb.from('players').update({
         score: newScore,
@@ -172,33 +279,36 @@
         me.last_answer = idx;
         me.last_question_answered = qIndex;
         me.last_points_earned = pointsEarned;
+        if (isCorrect) burst(1.4);
         render();
       }
     }
 
     async function sync() {
-      const { data: gs } = await sb.from('game_state').select('*').eq('id', 1).single();
-      if (gs) gameState = gs;
+      if (!sb) return;
+      try {
+        const { data: gs, error: gsErr } = await sb.from('game_state').select('*').eq('id', 1).single();
+        if (gsErr) throw new Error('game_state: ' + gsErr.message);
+        gameState = gs;
 
-      if (playerCode) {
-        const { data: pl } = await sb.from('players').select('*').eq('code', playerCode).maybeSingle();
-        if (pl) {
-          me = pl;
-        } else {
-          // Ak host resetoval hru
-          localStorage.removeItem('ny_quiz_code');
-          playerCode = null;
-          me = null;
+        if (playerCode) {
+          const { data: pl, error: plErr } = await sb.from('players').select('*').eq('code', playerCode).maybeSingle();
+          if (plErr) throw new Error('players: ' + plErr.message);
+          if (pl) {
+            me = pl;
+          } else {
+            localStorage.removeItem('ny_quiz_code');
+            playerCode = null;
+            me = null;
+          }
         }
-      }
 
-      // Ak je používateľ na prihlasovacej obrazovke a práve píše do inputu, neprepĺňaj DOM
-      const active = document.activeElement;
-      if (!playerCode && active && active.id === 'codeInput') {
-        return;
+        const active = document.activeElement;
+        if (!playerCode && active && active.id === 'codeInput') return;
+        render();
+      } catch (e) {
+        showError(e.message || String(e));
       }
-
-      render();
     }
 
     function render() {
@@ -209,18 +319,18 @@
         topbar.style.display = 'none';
         if (!document.getElementById('codeInput')) {
           app.innerHTML = `
-            <h1>🎆 New Year Quiz</h1>
-            <p>Enter your name or player code:</p>
-            <input id="codeInput" type="text" placeholder="e.g. Leo" maxlength="20" />
-            <button class="join-btn" onclick="joinGame()">Join Game!</button>
+            <div class="card">
+              <h1>🎆 Silvester Quiz</h1>
+              <p style="opacity:0.78; margin:0 0 8px;">Enter your nickname to join the live arena</p>
+              <input id="codeInput" type="text" placeholder="e.g. Leo" maxlength="20" />
+              <button class="join-btn" onclick="joinGame()">Join Game ✨</button>
+            </div>
           `;
         }
         const input = document.getElementById('codeInput');
         if (input && !input.dataset.bound) {
           input.dataset.bound = '1';
-          input.addEventListener('keydown', (e) => {
-            if (e.key === 'Enter') joinGame();
-          });
+          input.addEventListener('keydown', (e) => { if (e.key === 'Enter') joinGame(); });
         }
         return;
       }
@@ -231,8 +341,10 @@
 
       if (!gameState || gameState.status === 'lobby') {
         app.innerHTML = `
-          <h2>You're in, ${escapeHtml(me.name)}!</h2>
-          <p style="opacity:0.8;">Look at the main screen. Waiting for host to start...</p>
+          <div class="card">
+            <h2>You're in, ${escapeHtml(me.name)}! ✨</h2>
+            <p style="opacity:0.78;">Watch the big screen. Host is about to launch...</p>
+          </div>
         `;
         return;
       }
@@ -242,18 +354,18 @@
       if (gameState.status === 'question') {
         if (me.last_question_answered === qIndex) {
           app.innerHTML = `
-            <h2>Answer locked in! 🔒</h2>
-            <p style="opacity:0.8;">Waiting for others...</p>
+            <div class="card">
+              <h2>Locked in! 🔒</h2>
+              <p style="opacity:0.78;">Hold tight for the reveal...</p>
+            </div>
           `;
         } else {
           const q = QUESTIONS[qIndex];
           app.innerHTML = `
-            <p style="margin-top:0; font-weight:700;">Question ${qIndex + 1} / ${QUESTIONS.length}</p>
+            <p style="margin:0 0 12px; font-weight:800; letter-spacing:0.5px;">QUESTION ${qIndex + 1} / ${QUESTIONS.length}</p>
             <div class="pad-grid">
               ${q.options.map((_, i) => `
-                <button class="pad-btn pad-${i}" onclick="submitAnswer(${i})">
-                  <span>${shapes[i]}</span>
-                </button>
+                <button class="pad-btn pad-${i}" onclick="submitAnswer(${i})">${shapes[i]}</button>
               `).join('')}
             </div>
           `;
@@ -266,10 +378,10 @@
         const won = answered && me.last_points_earned > 0;
         app.innerHTML = `
           <div class="result-box ${won ? 'correct-bg' : 'wrong-bg'}">
-            <h1>${won ? 'CORRECT! 🎉' : (answered ? 'WRONG 😅' : 'Too slow! ⏰')}</h1>
+            <h1>${won ? 'NAILED IT! 🎉' : (answered ? 'NOPE 😅' : 'TOO SLOW ⏰')}</h1>
             <h2>${won ? `+${me.last_points_earned} pts` : '+0 pts'}</h2>
-            ${me.streak > 2 ? `<p><strong>🔥 Streak x${me.streak}! Double points active!</strong></p>` : ''}
-            <p>Total Score: <strong>${me.score} pts</strong></p>
+            ${me.streak > 2 ? `<p><strong>🔥 Streak x${me.streak} • 2x Points Active!</strong></p>` : ''}
+            <p style="margin-bottom:0;">Total: <strong>${me.score} pts</strong></p>
           </div>
         `;
         return;
@@ -277,18 +389,23 @@
 
       if (gameState.status === 'leaderboard') {
         app.innerHTML = `
-          <h2>Check the Leaderboard on TV!</h2>
-          <h1>${me.score} pts</h1>
-          <p>${me.streak > 2 ? `🔥 On fire! ${me.streak} correct in a row (2x pts)` : `Current streak: ${me.streak}`}</p>
+          <div class="card">
+            <h2>Eyes on the Stage 🏆</h2>
+            <h1>${me.score} pts</h1>
+            <p style="opacity:0.85;">${me.streak > 2 ? `🔥 On fire! ${me.streak} in a row (2x)` : `Current streak: ${me.streak}`}</p>
+          </div>
         `;
         return;
       }
 
       if (gameState.status === 'finished') {
+        burst(2.2);
         app.innerHTML = `
-          <h1>🎆 Happy New Year! 🎆</h1>
-          <h2>Your final score: ${me.score} pts</h2>
-          <p>Thanks for playing!</p>
+          <div class="card">
+            <h1>🎆 Happy 2027!</h1>
+            <h2>Final Score: ${me.score} pts</h2>
+            <p style="opacity:0.8;">Thanks for playing!</p>
+          </div>
         `;
       }
     }
@@ -299,8 +416,10 @@
       }[s]));
     }
 
-    sync();
-    setInterval(sync, 2000);
+    if (sb) {
+      sync();
+      setInterval(sync, 2000);
+    }
   </script>
 </body>
 </html>
