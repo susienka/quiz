@@ -261,7 +261,10 @@
 
     const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
     const shapes = ['▲', '◆', '●', '■'];
-    const questionList = Array.isArray(window.QUESTIONS) ? window.QUESTIONS : [];
+    const questionList =
+  typeof QUESTIONS !== 'undefined' && Array.isArray(QUESTIONS)
+    ? QUESTIONS
+    : (Array.isArray(window.QUESTIONS) ? window.QUESTIONS : []);
 
     let gameState = { status: 'lobby', current_question: 0 };
     let players = [];
