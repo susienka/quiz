@@ -39,7 +39,6 @@
       pointer-events: none;
       z-index: 0;
     }
-    /* Blackout & Spotlight for #1 */
     #blackoutLayer {
       position: fixed;
       inset: 0;
@@ -171,7 +170,6 @@
     button.gold-btn { background: linear-gradient(135deg, #f59e0b, #ea580c); color: #111; }
     button.danger { background: linear-gradient(135deg, #dc2626, #7f1d1d); }
 
-    /* KAHOOT PODIUM */
     .podium-stage {
       background: transparent;
       border: none;
@@ -258,21 +256,19 @@
   </div>
 
   <script>
-    // ======= SEM VLOŽ SVOJE SUPABASE ÚDAJE =======
     const SUPABASE_URL = "https://hrsiayvckrwwdkogxivi.supabase.co";
     const SUPABASE_KEY = "sb_publishable_MDHrdFP6C0M9LIA9Gvwi7Q_ooxqAejw";
-    // ============================================
 
     const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
     const shapes = ['▲', '◆', '●', '■'];
+    const questionList = Array.isArray(window.QUESTIONS) ? window.QUESTIONS : [];
 
     let gameState = { status: 'lobby', current_question: 0 };
     let players = [];
-    let podiumStep = 0; // 0 = none, 1 = #3, 2 = #2, 3 = #1 (spotlight + mega fireworks)
-    let fxMode = 'stars'; // 'stars' | 'lobby' | 'results' | 'mega'
+    let podiumStep = 0;
+    let fxMode = 'stars';
     let megaInterval = null;
 
-    // --- SKY ENGINE: STARS DURING QUESTIONS, FIREWORKS ON FINALE ---
     const canvas = document.getElementById('fxCanvas');
     const ctx = canvas.getContext('2d');
     let stars = [];
@@ -336,7 +332,6 @@
       ctx.fillStyle = fxMode === 'mega' ? 'rgba(4, 2, 14, 0.17)' : 'rgba(6, 4, 18, 0.28)';
       ctx.fillRect(0, 0, canvas.width, canvas.height);
 
-      // Stars always twinkle softly, especially prominent during questions
       const starAlphaBase = fxMode === 'stars' ? 0.85 : 0.35;
       for (const st of stars) {
         st.phase += st.speed;
@@ -347,10 +342,9 @@
         ctx.fill();
       }
 
-      // NO fireworks during questions!
-      if (fxMode === 'lobby' && Math.random() < 0.025) spawnRocket(undefined, 0.9);
-      if (fxMode === 'results' && Math.random() < 0.05) spawnRocket(undefined, 1.1);
-      if (fxMode === 'mega' && Math.random() < 0.22) spawnRocket(undefined, 1.65);
+      if (fxMode === 'lobby' && Math.random() < 0.025) spawnRocket(Math.random() * canvas.width, 0.9);
+      if (fxMode === 'results' && Math.random() < 0.05) spawnRocket(Math.random() * canvas.width, 1.1);
+      if (fxMode === 'mega' && Math.random() < 0.22) spawnRocket(Math.random() * canvas.width, 1.65);
 
       rockets = rockets.filter(r => {
         r.x += r.vx; r.y += r.vy; r.vy += 0.12;
@@ -408,13 +402,20 @@
     }
 
     async function fetchData() {
-      const [{ data: gs }, { data: pl }] = await Promise.all([
-        sb.from('game_state').select('*').eq('id', 1).single(),
-        sb.from('players').select('*').order('score', { ascending: false })
-      ]);
-      if (gs) gameState = gs;
-      if (pl) players = pl;
-      render();
+      try {
+        const [{ data: gs, error: gsErr }, { data: pl, error: plErr }] = await Promise.all([
+          sb.from('game_state').select('*').eq('id', 1).single(),
+          sb.from('players').select('*').order('score', { ascending: false })
+        ]);
+        if (gsErr) throw new Error('game_state: ' + gsErr.message);
+        if (plErr) throw new Error('players: ' + plErr.message);
+        if (gs) gameState = gs;
+        if (pl) players = pl;
+        render();
+      } catch (e) {
+        document.getElementById('progressBadge').textContent = 'Connection Error';
+        document.getElementById('app').innerHTML = `<p style="color:#fda4af;">${escapeHtml(e.message || String(e))}</p>`;
+      }
     }
 
     async function setGameState(status, current_question = gameState.current_question) {
@@ -423,13 +424,8 @@
       }).eq('id', 1);
       gameState.status = status;
       gameState.current_question = current_question;
-      if (status !== 'finished') {
-        podiumStep = 0;
-        stopMega();
-      } else {
-        podiumStep = 0;
-        stopMega();
-      }
+      podiumStep = 0;
+      stopMega();
       render();
     }
 
@@ -444,7 +440,7 @@
       const app = document.getElementById('app');
       const badge = document.getElementById('progressBadge');
       const qIndex = gameState.current_question;
-      const q = QUESTIONS[qIndex];
+      const q = questionList[qIndex];
 
       if (gameState.status === 'lobby') {
         stopMega();
@@ -456,7 +452,7 @@
           <p style="opacity:0.8;">Pick your character on <strong>hra.html</strong> and get ready!</p>
           <div class="players-list">
             ${players.length
-              ? players.map(p => `<div class="player-pill">${escapeHtml(p.avatar \vert{}\vert{} '🦊')} ${escapeHtml(p.name)}</div>`).join('')
+              ? players.map(p => `<div class="player-pill">${escapeHtml(p.avatar || '🦊')} ${escapeHtml(p.name)}</div>`).join('')
               : '<p style="opacity:0.65;">Waiting for players...</p>'}
           </div>
           <div class="controls">
@@ -469,9 +465,9 @@
 
       if (gameState.status === 'question' && q) {
         stopMega();
-        fxMode = 'stars'; // strictly stars, no fireworks
+        fxMode = 'stars';
         const answeredCount = players.filter(p => p.last_question_answered === qIndex).length;
-        badge.textContent = `Q ${qIndex + 1} / ${QUESTIONS.length} • Answered ${answeredCount}/${players.length}`;
+        badge.textContent = `Q ${qIndex + 1} / ${questionList.length} • Answered ${answeredCount}/${players.length}`;
         app.className = 'stage';
         app.innerHTML = `
           <div class="question-text">${escapeHtml(q.q)}</div>
@@ -488,14 +484,14 @@
       if (gameState.status === 'results' && q) {
         stopMega();
         fxMode = 'results';
-        badge.textContent = `Answer ${qIndex + 1} / ${QUESTIONS.length}`;
+        badge.textContent = `Answer ${qIndex + 1} / ${questionList.length}`;
         app.className = 'stage';
         app.innerHTML = `
           <div class="question-text">${escapeHtml(q.q)}</div>
           <div class="grid">
             ${q.options.map((opt, i) => `
-              <div class="opt opt-${i}${i === q.correct ? 'correct-highlight' : 'dim'}">
-                <div class="shape">${shapes[i]}</div><div>${escapeHtml(opt)}${i === q.correct ? '✅' : ''}</div>
+              <div class="opt opt-${i} ${i === q.correct ? 'correct-highlight' : 'dim'}">
+                <div class="shape">${shapes[i]}</div><div>${escapeHtml(opt)} ${i === q.correct ? '✅' : ''}</div>
               </div>
             `).join('')}
           </div>
@@ -507,7 +503,7 @@
       if (gameState.status === 'leaderboard') {
         stopMega();
         fxMode = 'stars';
-        const isLast = qIndex + 1 >= QUESTIONS.length;
+        const isLast = qIndex + 1 >= questionList.length;
         badge.textContent = `Standings • Q${qIndex + 1}`;
         app.className = 'stage';
         app.innerHTML = `
@@ -515,7 +511,7 @@
           <div class="lb-wrap">
             ${players.map((p, idx) => `
               <div class="lb-row">
-                <div>#${idx + 1}${escapeHtml(p.avatar || '🦊')} ${escapeHtml(p.name)}${p.streak > 2 ? `🔥${p.streak}x` : ''}</div>
+                <div>#${idx + 1} ${escapeHtml(p.avatar || '🦊')} ${escapeHtml(p.name)} ${p.streak > 2 ? `🔥${p.streak}x` : ''}</div>
                 <div>${p.score} pts</div>
               </div>
             `).join('')}
