@@ -96,7 +96,7 @@ function publicPlayers() {
 }
 function snapshot(playerId) {
   const p = state.players[playerId];
-  const data = { targetId: playerId, phase: state.phase, phaseId: state.phaseId, deadline: state.deadline, players: publicPlayers(), round: state.round };
+  const data = { targetId: playerId, phase: state.phase, phaseId: state.phaseId, deadline: state.deadline, hostTime: Date.now(), closed: state.closed, players: publicPlayers(), round: state.round };
   if (state.phase === "doors" || state.phase === "opening") Object.assign(data, {
     doors: state.doors, vote: p.vote, doorStats: doorStats(), openingDoor: state.openingDoor
   });
@@ -119,7 +119,14 @@ function phase(name, duration) {
   clearInterval(state.timer);
   state.phase = name;
   state.phaseId++;
+  state.closed = false;
   state.deadline = duration ? Date.now() + duration : 0;
+  el("nextBtn").style.display = "none";
+  setMusicPhase(name);
+}
+function showNext(label) {
+  el("nextBtn").textContent = label;
+  el("nextBtn").style.display = "inline-block";
 }
 function countdown(duration, update, done) {
   const deadline = state.deadline;
@@ -160,14 +167,13 @@ function initConnection() {
     }
     send("state", snapshot(player.id));
   }).on("broadcast", { event: "action" }, ({ payload }) => {
-    if (!payload || payload.phaseId !== state.phaseId || (state.deadline && Date.now() > state.deadline)) return;
+    if (!payload || payload.phaseId !== state.phaseId || state.closed || (state.deadline && Date.now() >= state.deadline)) return;
     const p = state.players[payload.id];
     if (!p) return;
     if (state.phase === "doors" && payload.type === "vote" && Number.isInteger(payload.value) && payload.value >= 0 && payload.value < state.doors.length) {
       p.vote = payload.value;
       updateDoorVotesUI();
       syncAll();
-      if (allAnswered("vote")) resolveDoors();
     } else if (state.phase === "powerplay" && payload.type === "attack" && !p.attacked &&
       state.players[payload.targetId] && payload.targetId !== p.id && ["goo", "ice", "bomb"].includes(payload.value)) {
       p.attacked = true;
@@ -178,17 +184,17 @@ function initConnection() {
       p.answer = payload.value;
       if (payload.value === state.currentQ.correct) {
         if (state.phase === "question") {
-          p.score += Math.max(100, Math.round(1000 * (state.deadline - Date.now()) / 15000));
+          p.score += Math.max(100, Math.round(1000 * (state.deadline - Date.now()) / state.questionDuration));
           renderPlayers();
         } else {
           p.step++;
           renderPyramid();
           setModerator(3, `${p.name} climbs one step higher!`);
-          if (p.step >= 7) { finishGame(p); return; }
+          if (p.step >= 7) { state.winnerCandidate = p.id; closePyramidQuestion(); return; }
         }
       }
       send("state", snapshot(p.id));
-      if (allAnswered("answer")) state.phase === "question" ? revealAnswer() : nextPyramidQuestion();
+      if (allAnswered("answer")) state.phase === "question" ? closeQuestion() : closePyramidQuestion();
     } else if (state.phase === "challenge" && payload.type === "challenge" && p.answer === null &&
       Array.isArray(payload.value) && payload.value.length === state.challenge.correct.length &&
       payload.value.every((v, i) => Number.isInteger(v) && v >= 0 && v < state.challenge.options[i].length)) {
@@ -196,7 +202,7 @@ function initConnection() {
       if (payload.value.every((v, i) => v === state.challenge.correct[i])) p.score += 500;
       renderPlayers();
       send("state", snapshot(p.id));
-      if (allAnswered("answer")) revealChallenge();
+      if (allAnswered("answer")) closeChallenge();
     }
   }).subscribe((connection, error) => {
     state.connected = connection === "SUBSCRIBED";
@@ -211,7 +217,9 @@ function startGame() {
   startDoorsPhase();
 }
 function startDoorsPhase() {
-  phase("doors", 12000);
+  const duration = TIMINGS.doorVoteSeconds * 1000;
+  phase("doors", duration);
+  state.openingDoor = null;
   Object.values(state.players).forEach(p => { p.vote = null; p.answer = null; });
   state.attacks = {};
   const categories = [...new Map(questionPool.map(q => [q.category, { name: q.category, icon: q.icon, key: q.categoryKey }])).values()];
@@ -222,9 +230,9 @@ function startDoorsPhase() {
     `<div class="door-card" data-category="${escapeHTML(d.key)}" id="door-${i}"><div class="used-counter" id="door-used-${i}"></div><div class="cat-icon">${escapeHTML(d.icon)}</div><div class="cat-name">${escapeHTML(d.name.toUpperCase())}</div><div class="door-tokens" id="door-tokens-${i}"></div><div class="votes" id="door-votes-${i}">0%</div></div>`).join("");
   updateDoorVotesUI();
   showScreen("screen-doors");
-  el("nextBtn").style.display = "none";
+  el("doorsStatus").textContent = "";
   syncAll();
-  countdown(12000, ms => { el("doorsTimer").textContent = Math.ceil(ms / 1000); }, resolveDoors);
+  countdown(duration, ms => { el("doorsTimer").textContent = Math.ceil(ms / 1000); }, closeDoorVoting);
 }
 function doorStats() {
   const players = Object.values(state.players);
@@ -242,25 +250,46 @@ function updateDoorVotesUI() {
     el(`door-used-${i}`).textContent = `${items.filter(q => playedIds.has(q.id)).length}/${items.length} USED`;
   });
 }
-function resolveDoors() {
-  if (state.phase !== "doors") return;
+function closeDoorVoting() {
+  if (state.phase !== "doors" || state.closed) return;
+  clearInterval(state.timer);
+  state.closed = true;
   const counts = state.doors.map((_, i) => Object.values(state.players).filter(p => p.vote === i).length);
   const max = Math.max(...counts);
-  const winner = shuffle(counts.map((count, i) => count === max ? i : -1).filter(i => i >= 0))[0];
-  const category = state.doors[winner].name;
-  state.openingDoor = winner;
-  phase("opening", 0);
-  el(`door-${winner}`).classList.add("winner");
+  state.openingDoor = shuffle(counts.map((count, i) => count === max ? i : -1).filter(i => i >= 0))[0];
+  el(`door-${state.openingDoor}`).classList.add("preview");
+  el("doorsStatus").textContent = `VOTING CLOSED – WAITING FOR HOST • ${state.doors[state.openingDoor].name.toUpperCase()} LEADS`;
+  showNext("OPEN DOOR ▶");
   syncAll();
-  state.timer = setTimeout(() => startPowerPlayPhase(category), 1800);
+}
+function resolveDoors() {
+  if (state.phase !== "doors" || !state.closed) return;
+  const winner = state.openingDoor;
+  state.chosenCategory = state.doors[winner].name;
+  phase("opening", 0);
+  el(`door-${winner}`).classList.remove("preview");
+  el(`door-${winner}`).classList.add("winner");
+  el("doorsStatus").textContent = "DOOR REVEALED – WAITING FOR HOST";
+  showNext("NEXT: POWER PLAY ▶");
+  syncAll();
 }
 function startPowerPlayPhase(category) {
-  phase("powerplay", 8000);
+  const duration = TIMINGS.powerPlaySeconds * 1000;
+  phase("powerplay", duration);
   Object.values(state.players).forEach(p => { p.attacked = false; });
   showScreen("screen-powerplay");
+  el("powerStatus").textContent = "";
   setModerator(state.round <= 2 ? 1 : 2, "Send your rivals slime, ice or bombs!");
   syncAll();
-  countdown(8000, ms => { el("ppTimer").textContent = Math.ceil(ms / 1000); }, () => startQuestionPhase(category));
+  countdown(duration, ms => { el("ppTimer").textContent = Math.ceil(ms / 1000); }, closePowerPlay);
+}
+function closePowerPlay() {
+  if (state.phase !== "powerplay" || state.closed) return;
+  clearInterval(state.timer);
+  state.closed = true;
+  el("powerStatus").textContent = "POWER PLAY CLOSED – WAITING FOR HOST";
+  showNext("NEXT: QUESTION ▶");
+  syncAll();
 }
 function pickQuestion(category) {
   let pool = questionPool.filter(q => (!category || q.category === category) && !state.used.has(q));
@@ -277,7 +306,9 @@ function pickQuestion(category) {
   return q;
 }
 function startQuestionPhase(category) {
-  phase("question", 15000);
+  const duration = TIMINGS.questionSeconds * 1000;
+  phase("question", duration);
+  state.questionDuration = duration;
   state.currentQ = pickQuestion(category);
   Object.values(state.players).forEach(p => { p.answer = null; });
   el("qCategoryBadge").textContent = `${state.currentQ.icon} ${state.currentQ.category.toUpperCase()}${state.currentQuestionWasUsed ? " • PLAYED ✓" : ""}`;
@@ -285,41 +316,89 @@ function startQuestionPhase(category) {
   el("qOptions").innerHTML = state.currentQ.options.map((opt, i) =>
     `<div class="option-box" id="opt-${i}"><span class="opt-letter">${"ABCD"[i]}</span><span>${escapeHTML(opt)}</span></div>`).join("");
   showScreen("screen-question");
+  el("questionStatus").innerHTML = 'TIME LEFT: <span id="questionTimer"></span>s';
   setModerator(state.round <= 2 ? 1 : 2, "Answer as quickly as you can!");
   syncAll();
-  countdown(15000, ms => { el("qTimerBar").style.width = `${ms / 150}%`; }, revealAnswer);
+  countdown(duration, ms => {
+    el("qTimerBar").style.width = `${ms / duration * 100}%`;
+    el("questionTimer").textContent = Math.ceil(ms / 1000);
+  }, closeQuestion);
+}
+function closeQuestion() {
+  if (state.phase !== "question" || state.closed) return;
+  clearInterval(state.timer);
+  state.closed = true;
+  el("questionStatus").textContent = "ANSWERS CLOSED – WAITING FOR HOST";
+  showNext("REVEAL ANSWER ▶");
+  syncAll();
 }
 function revealAnswer() {
-  if (state.phase !== "question") return;
+  if (state.phase !== "question" || !state.closed) return;
   phase("reveal", 0);
   state.currentQ.options.forEach((_, i) => el(`opt-${i}`).classList.add(i === state.currentQ.correct ? "correct" : "wrong"));
-  el("nextBtn").style.display = "inline-block";
+  el("questionStatus").textContent = "ANSWER REVEALED – WAITING FOR HOST";
+  showNext("CONTINUE ▶");
   syncAll();
 }
 function handleNextAction() {
+  if (state.phase === "doors" && state.closed) return resolveDoors();
+  if (state.phase === "opening") return startPowerPlayPhase(state.chosenCategory);
+  if (state.phase === "powerplay" && state.closed) return startQuestionPhase(state.chosenCategory);
+  if (state.phase === "question" && state.closed) return revealAnswer();
+  if (state.phase === "challenge" && state.closed) return revealChallenge();
+  if (state.phase === "pyramid" && state.closed) {
+    return state.winnerCandidate ? finishGame(state.players[state.winnerCandidate]) : nextPyramidQuestion();
+  }
+  if (state.phase === "host_switch" || state.phase === "finale_switch") {
+    const next = state.nextTransition;
+    state.nextTransition = null;
+    return next();
+  }
   if (state.phase !== "reveal" && state.phase !== "challenge_reveal") return;
   el("nextBtn").style.display = "none";
+  if (state.phase === "reveal" && state.round === 2 && moderatorId !== 2) {
+    return hostTransition(2, "Your next host is ready! Let's take on a quick challenge.", startChallenge);
+  }
   if (state.phase === "reveal" && (state.round === 2 || state.round === 4)) return startChallenge();
   if (state.round < state.maxRounds) { state.round++; startDoorsPhase(); }
-  else startPyramidPhase();
+  else hostTransition(3, "Welcome to the grand finale! The pyramid awaits.", startPyramidPhase);
+}
+function hostTransition(id, speech, next) {
+  phase(id === 3 ? "finale_switch" : "host_switch", 0);
+  state.nextTransition = next;
+  setModerator(id, speech);
+  el("hostTransitionTitle").textContent = `WELCOME ${MODERATORS[id].name.toUpperCase()}!`;
+  showScreen("screen-host-transition");
+  showNext("CONTINUE ▶");
+  syncAll();
 }
 function startChallenge() {
   phase("challenge", 20000);
   state.challenge = CHALLENGES[state.round === 2 ? 0 : 1];
   Object.values(state.players).forEach(p => { p.answer = null; });
   showScreen("screen-challenge");
+  el("challengeStatus").textContent = "";
   el("challengeTitle").textContent = state.challenge.title;
   el("challengeText").textContent = `${state.challenge.description} A correct answer earns 500 points.`;
   // Druhý moderátor nastupuje pri prechode do druhej polovice.
   setModerator(2, "It's a quick challenge! Get it right for bonus points.");
   syncAll();
-  countdown(20000, ms => { el("challengeTimer").textContent = Math.ceil(ms / 1000); }, revealChallenge);
+  countdown(20000, ms => { el("challengeTimer").textContent = Math.ceil(ms / 1000); }, closeChallenge);
+}
+function closeChallenge() {
+  if (state.phase !== "challenge" || state.closed) return;
+  clearInterval(state.timer);
+  state.closed = true;
+  el("challengeStatus").textContent = "CHALLENGE CLOSED – WAITING FOR HOST";
+  showNext("REVEAL CHALLENGE ▶");
+  syncAll();
 }
 function revealChallenge() {
-  if (state.phase !== "challenge") return;
+  if (state.phase !== "challenge" || !state.closed) return;
   phase("challenge_reveal", 0);
   el("challengeText").textContent = `Correct: ${state.challenge.correct.map((v, i) => state.challenge.options[i][v]).join(" → ")}.`;
-  el("nextBtn").style.display = "inline-block";
+  el("challengeStatus").textContent = "RESULT REVEALED – WAITING FOR HOST";
+  showNext("CONTINUE ▶");
   syncAll();
 }
 function startPyramidPhase() {
@@ -354,13 +433,24 @@ function renderPyramid() {
   });
 }
 function nextPyramidQuestion() {
-  phase("pyramid", 11000);
+  const duration = TIMINGS.questionSeconds * 1000;
+  phase("pyramid", duration);
+  state.winnerCandidate = null;
   state.currentQ = pickQuestion();
   state.attacks = {};
   Object.values(state.players).forEach(p => { p.answer = null; });
   el("pyrQuestionBox").textContent = `${state.currentQuestionWasUsed ? "PLAYED ✓ • " : ""}${state.currentQ.q} — ${state.currentQ.options.map((o, i) => `${"ABCD"[i]}: ${o}`).join(" | ")}`;
   syncAll();
-  countdown(11000, () => {}, nextPyramidQuestion);
+  countdown(duration, ms => { el("pyramidStatus").textContent = `TIME LEFT: ${Math.ceil(ms / 1000)}s`; }, closePyramidQuestion);
+}
+function closePyramidQuestion() {
+  if (state.phase !== "pyramid" || state.closed) return;
+  clearInterval(state.timer);
+  state.closed = true;
+  el("pyramidStatus").textContent = state.winnerCandidate ?
+    "SUMMIT REACHED – WAITING FOR HOST" : "ANSWERS CLOSED – WAITING FOR HOST";
+  showNext(state.winnerCandidate ? "ANNOUNCE WINNER ▶" : "NEXT FINALE QUESTION ▶");
+  syncAll();
 }
 function finishGame(player) {
   phase("winner", 0);

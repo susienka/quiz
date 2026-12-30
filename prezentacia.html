@@ -10,6 +10,15 @@
     const SUPABASE_ANON_KEY = "sb_publishable_MDHrdFP6C0M9LIA9Gvwi7Q_ooxqAejw";
   </script>
   <script>
+    // Default durations in seconds. The host settings override these in localStorage.
+    const TIMINGS = { doorVoteSeconds: 12, powerPlaySeconds: 12, questionSeconds: 22 };
+    // Instrumental background music only; paths are relative to this HTML file.
+    const MUSIC_TRACKS = {
+      lobby: "./assets/audio/lobby.mp3",
+      gameplay: "./assets/audio/gameplay.mp3",
+      tension: "./assets/audio/tension.mp3",
+      finale: "./assets/audio/finale.mp3"
+    };
     // Default question bank. IDs must be unique and stable; correct is 0–3.
     // The editor's saved bank takes precedence over these defaults on this browser.
     const QUESTIONS = {
@@ -55,14 +64,18 @@
   <header>
     <div class="logo"><span>KNOWLEDGE</span> <em>SHOW</em><small>THE ULTIMATE PARTY QUIZ</small></div>
     <div class="room-badge" id="headerRoomCode">ROOM: ----</div>
-    <div style="display:flex; gap:10px;">
+    <div class="header-actions">
       <span class="connection-status" id="connectionStatus" role="status">Connecting…</span>
       <span class="editor-warning" id="editorWarning" role="status"></span>
+      <span class="editor-warning" id="timingWarning" role="status"></span>
       <button class="icon-btn" id="editorOpen" type="button" aria-label="Open question editor" title="Question editor">⚙</button>
-      <button class="btn secondary" id="audioBtn" type="button" hidden disabled>Audio disabled</button>
+      <button class="btn secondary" id="audioBtn" type="button">ENABLE AUDIO</button>
+      <button class="btn secondary" id="musicToggle" type="button" aria-pressed="true">MUSIC ON</button>
+      <label class="volume-control">VOLUME <input id="musicVolume" type="range" min="0" max="100" step="1" value="35" aria-label="Music volume"></label>
       <button class="btn" id="nextBtn" onclick="handleNextAction()" style="display:none;">NEXT ▶</button>
     </div>
   </header>
+  <div class="music-status" id="musicStatus" role="status" aria-live="polite"></div>
 
   <main>
     <!-- Ľavý panel: Moderátor -->
@@ -88,11 +101,13 @@
         <h2 id="challengeTitle"></h2>
         <p class="challenge-items" id="challengeText"></p>
         <div class="challenge-items">TIME LEFT <span id="challengeTimer">20</span>s</div>
+        <p class="host-gate-status" id="challengeStatus" role="status"></p>
       </div>
 
       <!-- 2. Výber dverí -->
       <div class="screen" id="screen-doors">
-        <h2 class="stage-title">PICK A CATEGORY!</h2><p class="stage-subtitle">VOTE ON YOUR PHONE <span class="round-timer"><span id="doorsTimer">15</span>s</span></p>
+        <h2 class="stage-title">PICK A CATEGORY!</h2><p class="stage-subtitle">VOTE ON YOUR PHONE <span class="round-timer"><span id="doorsTimer">12</span>s</span></p>
+        <p class="host-gate-status" id="doorsStatus" role="status"></p>
         <div class="doors-grid" id="doorsGrid"></div>
       </div>
 
@@ -102,11 +117,13 @@
         <p class="stage-subtitle">Send slime, ice or bombs from your phone!</p>
         <div class="power-icons"><span>🟢</span><span>🧊</span><span>💣</span></div>
         <div class="power-timer" id="ppTimer">10</div>
+        <p class="host-gate-status" id="powerStatus" role="status"></p>
       </div>
 
       <!-- 4. Otázka -->
       <div class="screen" id="screen-question">
         <div class="timer-bar-wrap"><div class="timer-bar" id="qTimerBar"></div></div>
+        <p class="host-gate-status" id="questionStatus" role="status">TIME LEFT: <span id="questionTimer">22</span>s</p>
         <div class="category-badge" id="qCategoryBadge">CATEGORY</div>
         <div class="question-text" id="qText">Question...</div>
         <div class="options-grid" id="qOptions"></div>
@@ -117,6 +134,13 @@
         <h2 class="stage-title finale-title">THE GRAND FINALE</h2><div class="trophy" aria-hidden="true">🏆</div>
         <div class="pyramid-wrap" id="pyramidWrap"></div>
         <div id="pyrQuestionBox" style="margin-top:18px; text-align:center; font-size:1.3rem; font-weight:700;"></div>
+        <p class="host-gate-status" id="pyramidStatus" role="status"></p>
+      </div>
+
+      <div class="screen" id="screen-host-transition">
+        <div class="stage-eyebrow">THE SHOW CONTINUES</div>
+        <h2 class="stage-title" id="hostTransitionTitle">MEET YOUR HOST</h2>
+        <p class="stage-subtitle">WAITING FOR THE HOST TO CONTINUE</p>
       </div>
 
       <!-- 6. Víťaz -->
@@ -138,6 +162,17 @@
   <dialog id="questionEditor" aria-labelledby="editorTitle">
     <div class="editor-header"><div><p class="stage-eyebrow">BEHIND THE SCENES</p><h2 id="editorTitle">Question editor</h2></div><button class="icon-btn" id="editorClose" type="button" aria-label="Close question editor">✕</button></div>
     <p class="editor-note">Changes are saved on this browser. Each category must have at least one question.</p>
+    <details class="host-timings">
+      <summary>Game timing settings</summary>
+      <form id="timingForm" class="timing-form">
+        <label>Door voting (seconds)<input id="doorVoteSeconds" type="number" min="1" max="300" step="1" required></label>
+        <label>Power Play (seconds)<input id="powerPlaySeconds" type="number" min="1" max="300" step="1" required></label>
+        <label>Questions and finale (seconds)<input id="questionSeconds" type="number" min="1" max="300" step="1" required></label>
+        <button class="btn secondary" type="submit">SAVE TIMINGS</button>
+      </form>
+      <p class="editor-note">Changes apply when the next timed phase starts. Reveals wait for the host.</p>
+      <p class="editor-note" id="timingStatus" role="status"></p>
+    </details>
     <div class="editor-layout">
       <div><div id="editorCounters" class="editor-counters"></div><div id="editorList" class="editor-list"></div></div>
       <form id="questionForm">
@@ -154,6 +189,7 @@
   </dialog>
   <script src="characters.js"></script>
   <script src="question-editor.js"></script>
+  <script src="host-controls.js"></script>
   <script src="prezentacia.js"></script>
 </body>
 </html>

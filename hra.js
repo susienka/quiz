@@ -14,6 +14,7 @@ let selectedAttack = "goo";
 let iceRemaining = 0;
 let effectQueue = [];
 let challengeAnswers = [];
+let hostClockOffset = 0;
 
 function showScreen(id) {
   document.querySelectorAll(".screen").forEach(s => s.classList.toggle("active", s.id === id));
@@ -31,7 +32,7 @@ function sendJoin() {
   send("join", { id: playerId, name, avatar });
 }
 function action(type, value, extra = {}) {
-  if (!current) return;
+  if (!current || current.closed) return;
   pending = { id: playerId, phaseId: current.phaseId, type, value, ...extra };
   send("action", pending);
 }
@@ -96,32 +97,40 @@ function stopJoining(message) {
 }
 function receiveState(data) {
   if (current && data.phaseId < current.phaseId) return;
+  if (current && data.phaseId === current.phaseId && Number.isFinite(data.hostTime) &&
+      Number.isFinite(current.hostTime) && data.hostTime < current.hostTime) return;
+  if (current && data.phaseId === current.phaseId && current.closed && !data.closed) return;
   const changed = !current || data.phaseId !== current.phaseId;
   current = data;
+  if (Number.isFinite(data.hostTime)) hostClockOffset = data.hostTime - Date.now();
   if (pending && (pending.phaseId !== data.phaseId ||
+      data.closed ||
       (pending.type === "vote" && data.vote === pending.value) ||
       (pending.type === "attack" && data.attacked) ||
       (["answer", "challenge"].includes(pending.type) && data.answered))) pending = null;
   if (!changed) {
     if (data.phase === "doors") renderDoorStats(data);
+    if (data.closed) lockPhaseInputs();
+    renderPhaseStatus();
     return;
   }
   clearEffects();
   if (data.phase === "doors" || data.phase === "opening") {
     el("doorsList").innerHTML = data.doors.map((d, i) =>
-      `<button class="btn door${data.vote === i ? " selected" : ""}${data.phase === "opening" && data.openingDoor === i ? " winner" : ""}" ${data.phase === "opening" ? "disabled" : ""} data-category="${escapeHTML(d.key || d.name.toLowerCase())}" onclick="voteDoor(${i}, this)"><span class="mobile-door-icon">${escapeHTML(d.icon)}</span><span class="mobile-door-name">${escapeHTML(d.name.toUpperCase())}</span><span class="mobile-tokens" id="mobile-tokens-${i}"></span><span class="mobile-votes" id="mobile-votes-${i}">0%</span></button>`).join("");
+      `<button class="btn door${data.vote === i ? " selected" : ""}${data.phase === "opening" && data.openingDoor === i ? " winner" : ""}" ${data.phase === "opening" || data.closed ? "disabled" : ""} data-category="${escapeHTML(d.key || d.name.toLowerCase())}" onclick="voteDoor(${i}, this)"><span class="mobile-door-icon">${escapeHTML(d.icon)}</span><span class="mobile-door-name">${escapeHTML(d.name.toUpperCase())}</span><span class="mobile-tokens" id="mobile-tokens-${i}"></span><span class="mobile-votes" id="mobile-votes-${i}">0%</span></button>`).join("");
     showScreen("screen-doors");
     renderDoorStats(data);
   } else if (data.phase === "powerplay") {
     el("targetsList").innerHTML = data.players.filter(p => p.id !== playerId).map(p =>
-      `<button class="btn" ${data.attacked ? "disabled" : ""} onclick="sendAttack('${escapeHTML(p.id)}', this)">${characterImage(p.avatar)} ${escapeHTML(p.name)}</button>`).join("");
+      `<button class="btn" ${data.attacked || data.closed ? "disabled" : ""} onclick="sendAttack('${escapeHTML(p.id)}', this)">${characterImage(p.avatar)} ${escapeHTML(p.name)}</button>`).join("");
+    document.querySelectorAll(".btn.pp").forEach(button => { button.disabled = Boolean(data.closed); });
     showScreen("screen-powerplay");
   } else if (data.phase === "question" || data.phase === "pyramid") {
     el("qText").textContent = data.q;
     el("optionsList").innerHTML = data.options.map((opt, i) =>
-      `<button class="btn opt" ${data.answered ? "disabled" : ""} onclick="submitAnswer(${i}, this)">${"ABCD"[i]}: ${escapeHTML(opt)}</button>`).join("");
+      `<button class="btn opt" ${data.answered || data.closed ? "disabled" : ""} onclick="submitAnswer(${i}, this)">${"ABCD"[i]}: ${escapeHTML(opt)}</button>`).join("");
     showScreen("screen-question");
-    if (!data.answered) {
+    if (!data.answered && !data.closed) {
       effectQueue = [...data.attacks];
       nextEffect();
     }
@@ -129,7 +138,7 @@ function receiveState(data) {
     challengeAnswers = [];
     el("challengeTitle").textContent = data.challenge.title;
     showScreen("screen-challenge");
-    if (data.answered) {
+    if (data.answered || data.closed) {
       el("challengeProgress").textContent = "Answer sent!";
       el("challengeOptions").innerHTML = "";
     } else renderChallenge();
@@ -141,6 +150,8 @@ function receiveState(data) {
       data.phase === "opening" ? "The doors are opening!" : "Watch the main screen.";
     showScreen("screen-wait");
   }
+  if (data.closed) lockPhaseInputs();
+  renderPhaseStatus();
   function renderDoorStats(data) {
     if (!data.doorStats) return;
     data.doorStats.forEach((stats, i) => {
@@ -151,8 +162,36 @@ function receiveState(data) {
         tokens.innerHTML = stats.voters.map(p => `<span title="${escapeHTML(p.name)}">${characterImage(p.avatar)}</span>`).join("");
       }
     });
+    document.querySelectorAll("#doorsList .door").forEach((button, i) => {
+      button.classList.toggle("preview", data.phase === "doors" && data.closed && data.openingDoor === i);
+      if (data.closed) button.disabled = true;
+    });
   }
 }
+function lockPhaseInputs() {
+  clearEffects();
+  document.querySelectorAll("#doorsList button, #targetsList button, .btn.pp, #optionsList button, #challengeOptions button")
+    .forEach(button => { button.disabled = true; });
+}
+function renderPhaseStatus() {
+  if (!current) return;
+  const messages = {
+    doors: "VOTING CLOSED – WAITING FOR HOST",
+    powerplay: "POWER PLAY CLOSED – WAITING FOR HOST",
+    question: "ANSWERS CLOSED – WAITING FOR HOST",
+    pyramid: "FINALE PAUSED – WAITING FOR HOST",
+    challenge: "CHALLENGE CLOSED – WAITING FOR HOST"
+  };
+  const status = el("gamePhaseStatus");
+  if (current.closed && messages[current.phase]) status.textContent = messages[current.phase];
+  else if (current.deadline && messages[current.phase]) {
+    const remaining = Math.max(0, Math.ceil((current.deadline - Date.now() - hostClockOffset) / 1000));
+    status.textContent = remaining ? `TIME LEFT: ${remaining}s` : "TIME'S UP – WAITING FOR HOST";
+  } else if (["opening", "reveal", "challenge_reveal", "host_switch", "finale_switch"].includes(current.phase)) {
+    status.textContent = "WAITING FOR HOST";
+  } else status.textContent = "";
+}
+setInterval(renderPhaseStatus, 250);
 function voteDoor(index, btn) {
   document.querySelectorAll("#doorsList .btn").forEach(b => b.classList.remove("selected"));
   btn.classList.add("selected");
@@ -181,6 +220,7 @@ function renderChallenge() {
     `<button class="btn opt" onclick="challengeChoice(${index})">${escapeHTML(option)}</button>`).join("");
 }
 function challengeChoice(index) {
+  if (!current || current.closed) return;
   challengeAnswers.push(index);
   if (challengeAnswers.length < current.challenge.prompts.length) renderChallenge();
   else {
