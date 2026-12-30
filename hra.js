@@ -118,8 +118,11 @@ function receiveState(data) {
   }
   clearEffects();
   if (data.phase === "doors" || data.phase === "opening") {
-    el("doorsList").innerHTML = data.doors.map((d, i) =>
-      `<button class="btn door${data.vote === i ? " selected" : ""}${data.phase === "opening" && data.openingDoor === i ? " winner" : ""}" ${data.phase === "opening" || data.closed ? "disabled" : ""} data-category="${escapeHTML(d.key || d.name.toLowerCase())}" onclick="voteDoor(${i}, this)"><span class="mobile-door-icon">${escapeHTML(d.icon)}</span><span class="mobile-door-name">${escapeHTML(d.name.toUpperCase())}</span><span class="mobile-tokens" id="mobile-tokens-${i}"></span><span class="mobile-votes" id="mobile-votes-${i}">0%</span></button>`).join("");
+    const artworks = doorArtworks(data.doors);
+    el("doorsList").innerHTML = data.doors.map((d, i) => {
+      const art = artworks[i];
+      return `<button class="btn door${art ? " has-art" : ""}${data.vote === i ? " selected" : ""}${data.phase === "opening" && data.openingDoor === i ? " winner" : ""}" ${data.phase === "opening" || data.closed ? "disabled" : ""} data-category="${escapeHTML(d.key || d.name.toLowerCase())}" onclick="voteDoor(${i}, this)">${art ? `<img class="mobile-door-art" src="${art}" alt="" onerror="this.parentElement.classList.add('art-missing');this.remove()">` : ""}<span class="mobile-door-icon">${escapeHTML(d.icon)}</span><span class="mobile-door-name">${escapeHTML(d.name.toUpperCase())}</span><span class="mobile-tokens" id="mobile-tokens-${i}"></span><span class="mobile-votes" id="mobile-votes-${i}">0%</span></button>`;
+    }).join("");
     showScreen("screen-doors");
     renderDoorStats(data);
   } else if (data.phase === "powerplay") {
@@ -204,7 +207,7 @@ function renderPhaseStatus() {
     status.textContent = "LISTEN TO THE QUESTION – ANSWERS COMING NEXT";
   } else if (["reveal", "pyramid_reveal"].includes(current.phase)) {
     status.textContent = "CORRECT ANSWER REVEALED – WAITING FOR HOST";
-  } else if (["opening", "challenge_reveal", "host_switch", "finale_switch"].includes(current.phase)) {
+  } else if (["opening", "challenge_reveal", "host_switch", "finale_switch", "leaderboard", "pyramid_leaderboard"].includes(current.phase)) {
     status.textContent = "WAITING FOR HOST";
   } else status.textContent = "";
 }
@@ -307,6 +310,12 @@ function clearEffects() {
 }
 function nextEffect() {
   const effect = effectQueue.shift();
+  if (effect) {
+    const screen = document.querySelector(".screen.active");
+    screen.classList.remove("shaking");
+    void screen.offsetWidth;
+    screen.classList.add("shaking");
+  }
   if (effect === "goo") activateGoo();
   if (effect === "ice") activateIce();
   if (effect === "bomb") activateBombs();

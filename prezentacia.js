@@ -1,8 +1,8 @@
-// Drop transparent PNG artwork into these paths; emoji remain as fallbacks.
+// Drop transparent PNG artwork into these paths; names remain as fallbacks.
 const MODERATORS = {
-  1: { name: "Leo", image: "./assets/host1.png", fallbackEmoji: "🎤" },
-  2: { name: "Mario", image: "./assets/host2.png", fallbackEmoji: "🎮" },
-  3: { name: "Stelly", image: "./assets/host3.png", fallbackEmoji: "👑" }
+  1: { name: "Alex", image: "./assets/host1.png", fallbackEmoji: "🎤" },
+  2: { name: "Maria", image: "./assets/host2.png", fallbackEmoji: "🎮" },
+  3: { name: "Victor", image: "./assets/host3.png", fallbackEmoji: "👑" }
 };
 
 // The editable, grouped question bank is defined in prezentacia.html.
@@ -48,6 +48,7 @@ let moderatorId = 0;
 
 function showScreen(id) {
   document.querySelectorAll(".screen").forEach(s => s.classList.toggle("active", s.id === id));
+  document.querySelector(".stage").dataset.screen = id;
 }
 function status(text) {
   el("connectionStatus").textContent = text;
@@ -71,11 +72,11 @@ function setModerator(id, text) {
   speech.classList.add("speaking");
   if (moderatorId !== id) {
     const wrap = el("modAvatarWrap");
-    wrap.textContent = m.fallbackEmoji;
+    wrap.textContent = m.name;
     if (m.image) {
       const img = document.createElement("img");
       img.alt = m.name;
-      img.onerror = () => { wrap.textContent = m.fallbackEmoji; };
+      img.onerror = () => { if (img.parentNode === wrap) wrap.textContent = m.name; };
       img.src = m.image;
       wrap.replaceChildren(img);
     }
@@ -90,8 +91,38 @@ function setModerator(id, text) {
 function renderPlayers() {
   const players = Object.values(state.players);
   el("lobbyPlayers").innerHTML = players.map(p => `<div class="player-chip" style="--character-color:${characterColor(p.avatar)}">${characterImage(p.avatar)} ${escapeHTML(p.name)}</div>`).join("");
-  el("leaderboardList").innerHTML = [...players].sort((a, b) => b.score - a.score).map((p, i) =>
-    `<div class="score-row" style="--character-color:${characterColor(p.avatar)}"><span class="score-player">${i + 1}. ${characterImage(p.avatar)} ${escapeHTML(p.name)}</span><span class="pts">${p.score} pts</span></div>`).join("");
+}
+function rankedPlayers(finale = false) {
+  return Object.values(state.players).sort((a, b) => (finale ? b.step - a.step : 0) || b.score - a.score);
+}
+function rememberRanks(finale = false) {
+  state.previousRanks = Object.fromEntries(rankedPlayers(finale).map((p, i) => [p.id, i]));
+}
+function showLeaderboard(next, finale = false) {
+  phase(finale ? "pyramid_leaderboard" : "leaderboard", 0);
+  state.nextTransition = next;
+  const players = rankedPlayers(finale);
+  el("leaderboardList").innerHTML = `<div class="leaderboard-track" style="--count:${players.length}">${players.map((p, i) =>
+    `<div class="score-row" data-rank="${i}" style="--rank-position:${state.previousRanks?.[p.id] ?? i};--character-color:${characterColor(p.avatar)}"><span class="score-player"><b class="rank-number">${i === 0 ? "👑" : i + 1}</b>${characterImage(p.avatar)} <span>${escapeHTML(p.name)}</span></span><span class="score-delta">${finale ? `+${p.lastStepDelta || 0} STEP` : `+${p.lastScoreDelta || 0} PTS`}</span><span class="pts">${finale ? `STEP ${p.step + 1}` : `${p.score} PTS`}</span></div>`).join("")}</div>`;
+  showScreen("screen-leaderboard");
+  showNext("CONTINUE ▶");
+  syncAll();
+  requestAnimationFrame(() => requestAnimationFrame(() => {
+    if (state.phase !== "leaderboard" && state.phase !== "pyramid_leaderboard") return;
+    el("leaderboardList").querySelectorAll(".score-row").forEach(row => row.style.setProperty("--rank-position", row.dataset.rank));
+  }));
+}
+function renderAnswerProgress(pyramid = false) {
+  const container = el(pyramid ? "pyramidAnswerProgress" : "answerProgress");
+  container.innerHTML = Object.values(state.players).map(p =>
+    `<span class="answer-player${p.answer !== null ? " answered" : ""}">${characterImage(p.avatar)}<span>${escapeHTML(p.name)}</span><b>${p.answer !== null ? "✓" : state.closed ? "—" : "…"}</b></span>`).join("");
+}
+function renderAnswerChoices(pyramid = false) {
+  const prefix = pyramid ? "pyr-opt" : "opt";
+  state.currentQ.options.forEach((_, i) => {
+    el(`${prefix}-voters-${i}`).innerHTML = Object.values(state.players).filter(p => p.answer === i).map(p =>
+      `<span class="answer-voter" title="${escapeHTML(p.name)}">${characterImage(p.avatar)}<span>${escapeHTML(p.name)}</span></span>`).join("");
+  });
 }
 function publicPlayers() {
   return Object.values(state.players).map(({ id, name, avatar }) => ({ id, name, avatar }));
@@ -195,6 +226,7 @@ function initConnection() {
       p.answerOrder = ++state.answerSequence;
       p.pendingPoints = state.phase === "question" && payload.value === state.currentQ.correct ?
         speedPoints(1000, state.questionDuration, receivedAt) : 0;
+      renderAnswerProgress(state.phase === "pyramid");
       send("state", snapshot(p.id));
       if (allAnswered("answer")) state.phase === "question" ? closeQuestion() : closePyramidQuestion();
     } else if (state.phase === "challenge" && payload.type === "challenge" && p.answer === null &&
@@ -233,8 +265,11 @@ function startDoorsPhase() {
   state.doors = categories.length > 4 ? shuffle(categories).slice(0, 4) : categories;
   setModerator(state.round <= 2 ? 1 : 2, `Round ${state.round}: pick a category door!`,
     state.round === 3 ? "midGameSwitch" : state.round <= 2 ? "chooseDoor" : null);
-  el("doorsGrid").innerHTML = state.doors.map((d, i) =>
-    `<div class="door-card" data-category="${escapeHTML(d.key)}" id="door-${i}"><div class="used-counter" id="door-used-${i}"></div><div class="cat-icon">${escapeHTML(d.icon)}</div><div class="cat-name">${escapeHTML(d.name.toUpperCase())}</div><div class="door-tokens" id="door-tokens-${i}"></div><div class="votes" id="door-votes-${i}">0%</div></div>`).join("");
+  const artworks = doorArtworks(state.doors);
+  el("doorsGrid").innerHTML = state.doors.map((d, i) => {
+    const art = artworks[i];
+    return `<div class="door-card${art ? " has-art" : ""}" data-category="${escapeHTML(d.key)}" id="door-${i}"><div class="door-leaf">${art ? `<img class="door-art" src="${art}" alt="" onerror="this.closest('.door-card').classList.add('art-missing');this.remove()">` : ""}<div class="cat-icon">${escapeHTML(d.icon)}</div><div class="cat-name">${escapeHTML(d.name.toUpperCase())}</div></div><div class="used-counter" id="door-used-${i}"></div><div class="door-tokens" id="door-tokens-${i}"></div><div class="votes" id="door-votes-${i}">0%</div></div>`;
+  }).join("");
   updateDoorVotesUI();
   showScreen("screen-doors");
   el("doorsStatus").textContent = "";
@@ -320,6 +355,7 @@ function startQuestionPhase(category) {
   el("qCategoryBadge").textContent = `${state.currentQ.icon} ${state.currentQ.category.toUpperCase()}${state.currentQuestionWasUsed ? " • PLAYED ✓" : ""}`;
   el("qText").textContent = state.currentQ.q;
   el("qOptions").innerHTML = "";
+  el("answerProgress").replaceChildren();
   el("qTimerWrap").hidden = true;
   showScreen("screen-question");
   el("questionStatus").textContent = "READ THE QUESTION – WAITING FOR HOST";
@@ -332,7 +368,8 @@ function startQuestionAnswers() {
   phase("question", duration);
   state.questionDuration = duration;
   el("qOptions").innerHTML = state.currentQ.options.map((opt, i) =>
-    `<div class="option-box" id="opt-${i}"><span class="opt-letter">${"ABCD"[i]}</span><span>${escapeHTML(opt)}</span></div>`).join("");
+    `<div class="option-box" id="opt-${i}"><span class="opt-letter">${"ABCD"[i]}</span><span class="option-content"><span>${escapeHTML(opt)}</span><span class="answer-voters" id="opt-voters-${i}"></span></span></div>`).join("");
+  renderAnswerProgress();
   el("qTimerWrap").hidden = false;
   el("questionStatus").innerHTML = 'TIME LEFT: <span id="questionTimer"></span>s';
   setModerator(state.round <= 2 ? 1 : 2, "Answer as quickly as you can!");
@@ -346,13 +383,16 @@ function closeQuestion() {
   if (state.phase !== "question" || state.closed) return;
   clearInterval(state.timer);
   state.closed = true;
+  renderAnswerProgress();
+  renderAnswerChoices();
   el("questionStatus").textContent = "ANSWERS CLOSED – WAITING FOR HOST";
   showNext("REVEAL ANSWER ▶");
   syncAll();
 }
 function revealAnswer() {
   if (state.phase !== "question" || !state.closed) return;
-  Object.values(state.players).forEach(p => { p.score += p.pendingPoints; p.pendingPoints = 0; });
+  rememberRanks();
+  Object.values(state.players).forEach(p => { p.lastScoreDelta = p.pendingPoints; p.score += p.pendingPoints; p.pendingPoints = 0; });
   renderPlayers();
   phase("reveal", 0);
   state.currentQ.options.forEach((_, i) => el(`opt-${i}`).classList.add(i === state.currentQ.correct ? "correct" : "wrong"));
@@ -370,19 +410,22 @@ function handleNextAction() {
   if (state.phase === "pyramid_reading") return startPyramidAnswers();
   if (state.phase === "pyramid" && state.closed) return revealPyramidAnswer();
   if (state.phase === "pyramid_reveal") {
-    return state.winnerCandidate ? finishGame(state.players[state.winnerCandidate]) : nextPyramidQuestion();
+    return state.winnerCandidate ? finishGame(state.players[state.winnerCandidate]) : showLeaderboard(nextPyramidQuestion, true);
   }
-  if (state.phase === "host_switch" || state.phase === "finale_switch") {
+  if (["host_switch", "finale_switch", "leaderboard", "pyramid_leaderboard"].includes(state.phase)) {
     const next = state.nextTransition;
     state.nextTransition = null;
     return next();
   }
   if (state.phase !== "reveal" && state.phase !== "challenge_reveal") return;
-  el("nextBtn").style.display = "none";
-  if (state.phase === "reveal" && state.round === 2 && moderatorId !== 2) {
+  const resultPhase = state.phase;
+  showLeaderboard(() => continueAfterResult(resultPhase));
+}
+function continueAfterResult(resultPhase) {
+  if (resultPhase === "reveal" && state.round === 2 && moderatorId !== 2) {
     return hostTransition(2, "Your next host is ready! Let's take on a quick challenge.", startChallenge);
   }
-  if (state.phase === "reveal" && (state.round === 2 || state.round === 4)) return startChallenge();
+  if (resultPhase === "reveal" && (state.round === 2 || state.round === 4)) return startChallenge();
   if (state.round < state.maxRounds) { state.round++; startDoorsPhase(); }
   else hostTransition(3, "Welcome to the grand finale! The pyramid awaits.", startPyramidPhase);
 }
@@ -431,7 +474,8 @@ function closeChallenge() {
 }
 function revealChallenge() {
   if (state.phase !== "challenge" || !state.closed) return;
-  Object.values(state.players).forEach(p => { p.score += p.pendingPoints; p.pendingPoints = 0; });
+  rememberRanks();
+  Object.values(state.players).forEach(p => { p.lastScoreDelta = p.pendingPoints; p.score += p.pendingPoints; p.pendingPoints = 0; });
   renderPlayers();
   phase("challenge_reveal", 0);
   el("challengeText").textContent = "The correct connections are:";
@@ -467,12 +511,22 @@ function renderPyramid() {
     }
     const peers = Object.values(state.players).filter(other => other.step === p.step);
     const width = 100 - p.step * 8;
+    const availableWidth = wrap.clientWidth * width / 100;
+    token.style.setProperty("--pyramid-avatar-size", `${Math.max(28, Math.min(110, availableWidth / (peers.length + 1) * 0.9))}px`);
     token.style.left = `${(100 - width) / 2 + width * (peers.indexOf(p) + 1) / (peers.length + 1)}%`;
     token.style.bottom = `${p.step * 12.5}%`;
+    if (token.dataset.step !== undefined && Number(token.dataset.step) !== p.step) {
+      token.classList.remove("hopping");
+      void token.offsetWidth;
+      token.classList.add("hopping");
+    }
+    token.dataset.step = p.step;
   });
 }
 function nextPyramidQuestion() {
   phase("pyramid_reading", 0);
+  showScreen("screen-pyramid");
+  renderPyramid();
   state.winnerCandidate = null;
   state.currentQ = pickQuestion();
   state.attacks = {};
@@ -480,6 +534,7 @@ function nextPyramidQuestion() {
   Object.values(state.players).forEach(p => { p.answer = null; p.answerOrder = null; });
   el("pyrQuestionBox").textContent = `${state.currentQuestionWasUsed ? "PLAYED ✓ • " : ""}${state.currentQ.q}`;
   el("pyrOptions").innerHTML = "";
+  el("pyramidAnswerProgress").replaceChildren();
   el("pyramidStatus").textContent = "READ THE QUESTION – WAITING FOR HOST";
   showNext("SHOW ANSWERS ▶");
   syncAll();
@@ -488,7 +543,8 @@ function startPyramidAnswers() {
   const duration = TIMINGS.questionSeconds * 1000;
   phase("pyramid", duration);
   el("pyrOptions").innerHTML = state.currentQ.options.map((opt, i) =>
-    `<div class="option-box" id="pyr-opt-${i}"><span class="opt-letter">${"ABCD"[i]}</span><span>${escapeHTML(opt)}</span></div>`).join("");
+    `<div class="option-box" id="pyr-opt-${i}"><span class="opt-letter">${"ABCD"[i]}</span><span class="option-content"><span>${escapeHTML(opt)}</span><span class="answer-voters" id="pyr-opt-voters-${i}"></span></span></div>`).join("");
+  renderAnswerProgress(true);
   syncAll();
   countdown(duration, ms => { el("pyramidStatus").textContent = `TIME LEFT: ${Math.ceil(ms / 1000)}s`; }, closePyramidQuestion);
 }
@@ -496,16 +552,20 @@ function closePyramidQuestion() {
   if (state.phase !== "pyramid" || state.closed) return;
   clearInterval(state.timer);
   state.closed = true;
+  renderAnswerProgress(true);
+  renderAnswerChoices(true);
   el("pyramidStatus").textContent = "ANSWERS CLOSED – WAITING FOR HOST";
   showNext("REVEAL ANSWER ▶");
   syncAll();
 }
 function revealPyramidAnswer() {
   if (state.phase !== "pyramid" || !state.closed) return;
+  rememberRanks(true);
+  Object.values(state.players).forEach(p => { p.lastStepDelta = 0; });
   const correctPlayers = Object.values(state.players)
     .filter(p => p.answer === state.currentQ.correct)
     .sort((a, b) => a.answerOrder - b.answerOrder);
-  correctPlayers.forEach(p => { p.step++; });
+  correctPlayers.forEach(p => { p.step++; p.lastStepDelta = 1; });
   state.winnerCandidate = correctPlayers.find(p => p.step >= 7)?.id || null;
   renderPyramid();
   phase("pyramid_reveal", 0);
@@ -525,5 +585,14 @@ function finishGame(player) {
   syncAll();
 }
 document.addEventListener("question-bank-changed", () => { if (state.phase === "doors") updateDoorVotesUI(); });
+window.addEventListener("resize", () => {
+  if (state.pyramidInitialized && document.querySelector("#screen-pyramid.active")) renderPyramid();
+});
+for (const [name, path] of Object.entries({ lobby: "./assets/backgrounds/lobby.jpg", doors: "./assets/backgrounds/doors.jpg", pyramid: "./assets/backgrounds/pyramid.jpg" })) {
+  const image = new Image();
+  image.onload = () => document.querySelector(".stage").classList.add(`has-${name}-art`);
+  image.onerror = () => console.warn(`Stage artwork unavailable: ${path}`);
+  image.src = path;
+}
 setModerator(1, "Welcome to the show! Join on your phone with the room code.");
 initConnection();

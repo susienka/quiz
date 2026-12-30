@@ -78,16 +78,12 @@
   <div class="music-status" id="musicStatus" role="status" aria-live="polite"></div>
 
   <main>
-    <!-- Ľavý panel: Moderátor -->
-    <aside class="moderator-panel">
-      <div class="host-kicker">YOUR LIVE HOST</div>
-      <div class="mod-speech" id="modSpeech">Welcome to the show!</div>
-      <div class="mod-avatar-wrap" id="modAvatarWrap">🎤</div>
-      <div class="mod-name" id="modName">HOST</div>
-    </aside>
-
-    <!-- Stredná scéna -->
-    <section class="stage">
+    <section class="stage" data-screen="screen-lobby">
+      <aside class="moderator-panel" aria-label="Show host">
+        <span id="modSpeech" hidden></span>
+        <div class="mod-avatar-wrap" id="modAvatarWrap">HOST</div>
+        <span id="modName" hidden></span>
+      </aside>
       <!-- 1. Lobby -->
       <div class="screen active" id="screen-lobby">
         <div class="stage-eyebrow">THE SHOW STARTS HERE</div>
@@ -127,6 +123,7 @@
         <p class="host-gate-status" id="questionStatus" role="status">TIME LEFT: <span id="questionTimer">22</span>s</p>
         <div class="category-badge" id="qCategoryBadge">CATEGORY</div>
         <div class="question-text" id="qText">Question...</div>
+        <div class="answer-progress" id="answerProgress" aria-label="Answer progress"></div>
         <div class="options-grid" id="qOptions"></div>
       </div>
 
@@ -134,9 +131,19 @@
       <div class="screen" id="screen-pyramid">
         <h2 class="stage-title finale-title">THE GRAND FINALE</h2><div class="trophy" aria-hidden="true">🏆</div>
         <div class="pyramid-wrap" id="pyramidWrap"></div>
-        <div id="pyrQuestionBox" style="margin-top:18px; text-align:center; font-size:1.3rem; font-weight:700;"></div>
-        <div class="options-grid pyramid-options" id="pyrOptions"></div>
-        <p class="host-gate-status" id="pyramidStatus" role="status"></p>
+        <div class="pyramid-question-panel">
+          <div id="pyrQuestionBox"></div>
+          <div class="answer-progress" id="pyramidAnswerProgress" aria-label="Answer progress"></div>
+          <div class="options-grid pyramid-options" id="pyrOptions"></div>
+          <p class="host-gate-status" id="pyramidStatus" role="status"></p>
+        </div>
+      </div>
+
+      <div class="screen" id="screen-leaderboard">
+        <div class="stage-eyebrow">THE SCORE SO FAR</div>
+        <h2 class="stage-title">★ LEADERBOARD ★</h2>
+        <div id="leaderboardList" class="leaderboard-list"></div>
+        <p class="host-gate-status">WAITING FOR HOST</p>
       </div>
 
       <div class="screen" id="screen-host-transition">
@@ -147,6 +154,7 @@
 
       <!-- 6. Víťaz -->
       <div class="screen" id="screen-winner">
+        <div class="winner-confetti" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
         <div class="winner-kicker">★ GRAND CHAMPION ★</div>
         <div class="winner-spotlight"><div class="winner-crown" aria-hidden="true">👑</div><div id="winnerAvatar" class="winner-avatar"></div></div>
         <h1 id="winnerName">Winner</h1>
@@ -154,12 +162,6 @@
         <button class="btn winner-restart" onclick="location.reload()">NEW GAME</button>
       </div>
     </section>
-
-    <!-- Pravý panel: Skóre -->
-    <aside class="leaderboard">
-      <h3>★ LEADERBOARD ★</h3>
-      <div id="leaderboardList"></div>
-    </aside>
   </main>
 
   <dialog id="questionEditor" aria-labelledby="editorTitle">

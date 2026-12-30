@@ -9,10 +9,22 @@ const CHARACTERS = {
   "🤠": { name: "Calamity Jane", short: "Jane", emoji: "🤠", color: "#efa862", image: "./assets/characters/jane.png" },
   "🤖": { name: "Sir Clank", short: "Clank", emoji: "🤖", color: "#83cfff", image: "./assets/characters/clank.png" }
 };
+// Labels are covered by the editable category name on both screens.
+const DOOR_ARTWORK = {
+  horses: { name: "horses", image: "./assets/doors/door-1.png" },
+  mushrooms: { name: "animals", image: "./assets/doors/door-2.png" },
+  movies: { name: "movies", image: "./assets/doors/door-3.png" },
+  sports: { name: "sports", image: "./assets/doors/door-4.png" }
+};
+function doorArtworks(doors) {
+  const assigned = doors.map(door => DOOR_ARTWORK[door.key]?.image || "");
+  const remaining = Object.values(DOOR_ARTWORK).map(art => art.image).filter(image => !assigned.includes(image));
+  return assigned.map(image => image || remaining.shift() || "");
+}
 function characterImage(avatar) {
   const c = CHARACTERS[avatar];
   if (!c) return "";
-  return `<span class="character-image" style="--character-color:${c.color}" title="${c.name}"><span aria-hidden="true">${c.emoji}</span><img src="${c.image}" alt="" onerror="this.remove()"></span>`;
+  return `<span class="character-image" style="--character-color:${c.color}" title="${c.name}"><span class="character-fallback" aria-hidden="true" hidden>${c.short.charAt(0)}</span><img src="${c.image}" alt="" onerror="this.previousElementSibling.hidden=false;this.remove()"></span>`;
 }
 function characterColor(avatar) {
   return CHARACTERS[avatar]?.color || "#83cfff";

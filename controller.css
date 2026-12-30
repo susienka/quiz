@@ -81,4 +81,35 @@ body { padding-left: max(16px, env(safe-area-inset-left)); padding-right: max(16
 .challenge-hint { color: #cbd9f8; font-size: .75rem; line-height: 1.35; }
 .challenge-submit { width: 100%; margin-top: 12px; }
 .mobile-winner-avatar .character-image { width: 150px; height: 150px; border: 3px solid #ffdf85; background: radial-gradient(circle, #fff0ab, #ac6e39 70%, #372e65); font-size: 6rem; box-shadow: 0 0 35px #ffd46a; }
+.mobile-winner-avatar { text-align: center; }
 .mobile-winner-avatar .character-image img { object-fit: contain; }
+
+.btn.door.has-art:not(.art-missing) { border-color: transparent; background: none; box-shadow: none; }
+.btn.door[data-category="horses"] { --door: #ffc571; --door-dark: #704026; }
+.btn.door[data-category="mushrooms"] { --door: #86f3a5; --door-dark: #164b3a; }
+.btn.door[data-category="movies"] { --door: #6de6ff; --door-dark: #163d74; }
+.btn.door[data-category="sports"] { --door: #f397f9; --door-dark: #4a1a70; }
+.mobile-door-art { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: fill; filter: drop-shadow(0 0 8px var(--door)); pointer-events: none; }
+.btn.door.has-art:not(.art-missing) .mobile-door-icon { visibility: hidden; }
+.btn.door.has-art:not(.art-missing) .mobile-door-name { position: absolute; z-index: 1; top: 30%; left: 12%; width: 76%; min-height: 12%; display: grid; place-items: center; padding: 2px; border-radius: 6px; background: #10152df2; }
+.mobile-votes, .mobile-tokens { z-index: 2; }
+.screen.active.shaking { animation: mobile-impact .45s ease both; }
+@keyframes mobile-impact { 20%, 60% { transform: translateX(-6px) rotate(-1deg); } 40%, 80% { transform: translateX(6px) rotate(1deg); } }
+
+.character-image img { object-fit: contain; }
+.character-choice { min-height: 102px; }
+.character-choice .character-image { width: min(100%, 70px); height: auto; aspect-ratio: 1; }
+.character-choice[aria-pressed="true"] .character-image img, .mobile-winner-avatar .character-image img { transform-origin: 50% 90%; animation: mobile-character-idle 3.6s ease-in-out infinite; }
+.mobile-winner-avatar .character-image { width: 190px; height: 190px; }
+.btn.door { min-height: 0; aspect-ratio: 3 / 4; }
+.btn.door:disabled { opacity: 1; }
+.mobile-door-art { object-fit: contain; }
+.mobile-door-icon { display: none; }
+.btn.door.has-art:not(.art-missing) .mobile-door-name { top: 29%; left: 10%; width: 80%; min-height: 16%; background: #10152d; }
+.mobile-votes { bottom: 4%; right: 8%; }
+.mobile-tokens { margin-top: 4px; }
+.mobile-tokens .character-image { width: 30px; height: 30px; }
+@keyframes mobile-character-idle { 50% { transform: translateY(-3px) rotate(1deg) scale(1.025); } }
+@media (orientation: landscape) and (max-height: 500px) {
+  .mobile-doors { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 48px 6px; }
+}
