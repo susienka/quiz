@@ -2,213 +2,97 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>New Year Quiz 2027 • Controller</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Knowledge Show — Controller</title>
+  <script>
+    // Supabase → Project Settings → API: rovnaké hodnoty vlož aj do prezentacia.html.
+    const SUPABASE_URL = "https://hrsiayvckrwwdkogxivi.supabase.co";
+    const SUPABASE_ANON_KEY = "sb_publishable_MDHrdFP6C0M9LIA9Gvwi7Q_ooxqAejw";
+  </script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-  <script src="otazky.js"></script>
-  <style>
-    :root { --bg-0: #060412; --bg-1: #120933; --glass: rgba(20, 14, 48, 0.8); --gold: #ffd166; --pink: #ff4d8d; }
-    * { box-sizing: border-box; font-family: 'Inter', 'Segoe UI', system-ui, sans-serif; }
-    body {
-      margin: 0; min-height: 100vh; color: #fff;
-      background: radial-gradient(circle at 20% 10%, rgba(255,77,141,0.22), transparent 45%), linear-gradient(160deg, var(--bg-0), var(--bg-1));
-      display: flex; flex-direction: column;
-    }
-    .topbar {
-      background: var(--glass); border-bottom: 1px solid rgba(255,255,255,0.14);
-      padding: 14px 18px; display: flex; justify-content: space-between; align-items: center; font-weight: 800;
-    }
-    .score-chip { background: rgba(255,209,102,0.18); border: 1px solid rgba(255,209,102,0.5); color: var(--gold); padding: 5px 12px; border-radius: 999px; }
-    .main { flex: 1; display: flex; flex-direction: column; justify-content: center; align-items: center; padding: 20px; text-align: center; }
-    .card {
-      width: 100%; max-width: 400px; background: var(--glass); border: 1px solid rgba(255,255,255,0.16);
-      border-radius: 24px; padding: 26px 20px; box-shadow: 0 22px 60px rgba(0,0,0,0.45);
-    }
-    h1 { margin: 0 0 8px; font-size: 2rem; font-weight: 950; background: linear-gradient(95deg,#fff,var(--gold),var(--pink)); -webkit-background-clip: text; -webkit-text-fill-color: transparent; }
-    .avatar-grid {
-      display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; margin: 12px 0 14px;
-    }
-    .av-btn {
-      font-size: 1.65rem; padding: 8px 0; border-radius: 14px;
-      background: rgba(255,255,255,0.08); border: 2px solid transparent; cursor: pointer;
-    }
-    .av-btn.active { border-color: var(--gold); background: rgba(255,209,102,0.22); transform: scale(1.06); }
-    input {
-      width: 100%; padding: 14px; border-radius: 14px; border: none;
-      background: #fff; color: #111; font-size: 1.1rem; font-weight: 700; text-align: center; margin-bottom: 12px;
-    }
-    .join-btn {
-      width: 100%; background: linear-gradient(135deg, var(--pink), #9333ea); color: #fff;
-      border: none; padding: 15px; font-size: 1.1rem; font-weight: 850; border-radius: 14px; cursor: pointer;
-    }
-    .pad-grid { width: 100%; max-width: 520px; height: 62vh; display: grid; grid-template-columns: 1fr 1fr; grid-template-rows: 1fr 1fr; gap: 14px; }
-    .pad-btn { border: none; border-radius: 22px; font-size: 2.6rem; color: #fff; font-weight: 900; cursor: pointer; }
-    .pad-0 { background: linear-gradient(135deg, #ff2a55, #b91c1c); }
-    .pad-1 { background: linear-gradient(135deg, #3b82f6, #1d4ed8); }
-    .pad-2 { background: linear-gradient(135deg, #facc15, #ca8a04); color: #121018; }
-    .pad-3 { background: linear-gradient(135deg, #22c55e, #15803d); }
-    .result-box { padding: 32px 24px; border-radius: 24px; width: 100%; max-width: 380px; }
-    .correct-bg { background: linear-gradient(145deg, #16a34a, #15803d); }
-    .wrong-bg { background: linear-gradient(145deg, #dc2626, #991b1b); }
-  </style>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@400;500;600;700&family=Outfit:wght@400;600;700;800;900&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="show.css">
+  <link rel="stylesheet" href="controller.css">
 </head>
 <body>
-  <div class="topbar" id="topbar" style="display:none;">
-    <span id="playerNameTop">Player</span>
-    <span class="score-chip" id="playerScoreTop">0 pts</span>
+
+  <!-- 1. Prihlásenie -->
+  <div class="screen active" id="screen-join">
+    <div class="mobile-logo">KNOWLEDGE <em>SHOW</em><small>YOUR GAME. YOUR GLORY.</small></div>
+    <h1>JOIN THE SHOW!</h1>
+    <input id="roomInput" placeholder="4-digit room code" inputmode="numeric" maxlength="4" aria-label="4-digit room code" />
+    <input id="nameInput" placeholder="Your name" maxlength="16" aria-label="Your name" />
+    <h2 class="mobile-kicker">CHOOSE YOUR CHARACTER</h2>
+    <div id="characterGrid" class="character-grid"></div>
+    <select id="avatarInput" aria-label="Choose your character">
+      <option value="🦊">Frankie the Hot Dog</option><option value="🐼">Cosmo the Astronaut</option>
+      <option value="🦁">Roxie the Goth</option><option value="🐸">Disco Dave</option>
+      <option value="🐙">Doc Fizz</option><option value="🦄">Spike the Cactus</option>
+      <option value="🤠">Calamity Jane</option><option value="🤖">Sir Clank</option>
+    </select>
+    <button class="btn" id="joinBtn" onclick="joinGame()">JOIN THE GAME ▶</button>
+    <p class="status" id="joinStatus" role="status"></p>
   </div>
-  <div class="main" id="app">Loading...</div>
 
-  <script>
-    const SUPABASE_URL = "https://hrsiayvckrwwdkogxivi.supabase.co";
-    const SUPABASE_KEY = "sb_publishable_MDHrdFP6C0M9LIA9Gvwi7Q_ooxqAejw";
+  <div class="screen" id="screen-challenge">
+    <h2 id="challengeTitle"></h2>
+    <p class="status" id="challengeProgress"></p>
+    <div id="challengeOptions" style="display:flex; flex-direction:column; gap:10px;"></div>
+  </div>
 
-    const AVATARS = ['🦊','🐱','🐶','🤖','🦖','🦄','🐧','🐸','🦉','🐉'];
-    const shapes = ['▲','◆','●','■'];
-    const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+  <!-- 2. Čakanie -->
+  <div class="screen" id="screen-wait">
+    <h2 id="waitText">You're in! Watch the main screen...</h2>
+    <p style="text-align:center; font-size:3rem;">⏳</p>
+  </div>
 
-    let selectedAvatar = AVATARS[0];
-    let playerCode = localStorage.getItem('ny_quiz_code') || null;
-    let me = null;
-    let gameState = null;
+  <!-- 3. Výber dverí -->
+  <div class="screen" id="screen-doors">
+    <h2>PICK A DOOR!</h2><p class="screen-subtitle">Your vote decides the category</p>
+    <div id="doorsList" class="mobile-doors"></div>
+  </div>
 
-    function pickAvatar(av) {
-      selectedAvatar = av;
-      document.querySelectorAll('.av-btn').forEach(b => b.classList.toggle('active', b.dataset.av === av));
-    }
+  <!-- 4. Power Play -->
+  <div class="screen" id="screen-powerplay">
+    <h2 class="power-heading">⚡ POWER PLAY!</h2><p class="screen-subtitle">Choose an attack and a target</p>
+    <div class="pp-grid">
+      <button class="btn pp selected" onclick="selectAttack('goo', this)"><span>🟢</span>SLIME<small>GOO</small></button>
+      <button class="btn pp" onclick="selectAttack('ice', this)"><span>🧊</span>FREEZE<small>ICE</small></button>
+      <button class="btn pp" onclick="selectAttack('bomb', this)"><span>💣</span>BOMBS<small>BOOM!</small></button>
+    </div>
+    <p class="mobile-kicker">CHOOSE A TARGET</p>
+    <div id="targetsList" class="targets-grid"></div>
+  </div>
 
-    async function joinGame() {
-      const input = document.getElementById('codeInput');
-      if (!input) return;
-      const name = (input.value || '').trim();
-      if (!name) return;
-      const code = name.toLowerCase().replace(/[^a-z0-9]/g, '_') + '_' + Math.floor(Math.random() * 1000);
+  <!-- 5. Otázka -->
+  <div class="screen" id="screen-question">
+    <h2 id="qText" style="font-size:1.25rem; margin-bottom:8px;">Question...</h2>
+    <div id="optionsList" style="display:flex; flex-direction:column; gap:12px;"></div>
+  </div>
 
-      const { error } = await sb.from('players').insert([{
-        code, name, avatar: selectedAvatar,
-        score: 0, streak: 0, last_question_answered: -1, last_points_earned: 0
-      }]);
+  <!-- 6. Víťaz -->
+  <div class="screen" id="screen-winner">
+    <h1 style="font-size:3rem;">👑</h1>
+    <h2 id="winnerText">Game over!</h2>
+  </div>
 
-      if (error) { alert("Could not join: " + error.message); return; }
-      playerCode = code;
-      localStorage.setItem('ny_quiz_code', code);
-      sync();
-    }
+  <!-- Power Play: Sliz (Canvas na zotretie prstom) -->
+  <canvas id="gooCanvas"></canvas>
 
-    async function submitAnswer(idx) {
-      if (!gameState || !me) return;
-      const qIndex = gameState.current_question;
-      if (me.last_question_answered === qIndex) return;
+  <!-- Power Play: Ľad (treba opakovane ťukať) -->
+  <div class="effect-overlay" id="iceOverlay" onclick="tapIce()">
+    <div style="font-size:4.5rem;">🧊</div>
+    <h2 style="font-size:2rem; color:#05334d;">FROZEN!</h2>
+    <p style="font-size:1.3rem; font-weight:800;">Tap to crack the ice! (<span id="iceTaps">5</span>)</p>
+  </div>
 
-      const q = QUESTIONS[qIndex];
-      const isCorrect = idx === q.correct;
-      const newStreak = isCorrect ? me.streak + 1 : 0;
-      const pointsEarned = isCorrect ? (newStreak > 2 ? 20 : 10) : 0;
-      const newScore = me.score + pointsEarned;
+  <!-- Power Play: Bomby -->
+  <div id="bombOverlay"></div>
+  <p class="status" id="gameStatus" role="status"></p>
 
-      const { error } = await sb.from('players').update({
-        score: newScore, streak: newStreak, last_answer: idx,
-        last_question_answered: qIndex, last_points_earned: pointsEarned,
-        updated_at: new Date().toISOString()
-      }).eq('code', playerCode);
-
-      if (!error) {
-        me = { ...me, score: newScore, streak: newStreak, last_answer: idx, last_question_answered: qIndex, last_points_earned: pointsEarned };
-        render();
-      }
-    }
-
-    async function sync() {
-      const { data: gs } = await sb.from('game_state').select('*').eq('id', 1).single();
-      if (gs) gameState = gs;
-
-      if (playerCode) {
-        const { data: pl } = await sb.from('players').select('*').eq('code', playerCode).maybeSingle();
-        if (pl) me = pl;
-        else { localStorage.removeItem('ny_quiz_code'); playerCode = null; me = null; }
-      }
-
-      const active = document.activeElement;
-      if (!playerCode && active && active.id === 'codeInput') return;
-      render();
-    }
-
-    function render() {
-      const app = document.getElementById('app');
-      const topbar = document.getElementById('topbar');
-
-      if (!playerCode || !me) {
-        topbar.style.display = 'none';
-        if (!document.getElementById('codeInput')) {
-          app.innerHTML = `
-            <div class="card">
-              <h1>🎆 Silvester Quiz</h1>
-              <p style="opacity:0.78; margin:0 0 6px;">Pick one of 10 characters:</p>
-              <div class="avatar-grid">
-                ${AVATARS.map(av => `<button type="button" class="av-btn ${av === selectedAvatar ? 'active' : ''}" data-av="${av}" onclick="pickAvatar('${av}')">${av}</button>`).join('')}
-              </div>
-              <input id="codeInput" type="text" placeholder="Your nickname" maxlength="20" />
-              <button class="join-btn" onclick="joinGame()">Join Game ✨</button>
-            </div>
-          `;
-          const input = document.getElementById('codeInput');
-          input.addEventListener('keydown', e => { if (e.key === 'Enter') joinGame(); });
-        }
-        return;
-      }
-
-      topbar.style.display = 'flex';
-      document.getElementById('playerNameTop').textContent = `${me.avatar || '🦊'} ${me.name} ${me.streak > 2 ? '🔥' : ''}`;
-      document.getElementById('playerScoreTop').textContent = `${me.score} pts`;
-
-      if (!gameState || gameState.status === 'lobby') {
-        app.innerHTML = `<div class="card"><h2>You're in, ${escapeHtml(me.name)}! ${escapeHtml(me.avatar || '🦊')}</h2><p style="opacity:0.78;">Waiting for host...</p></div>`;
-        return;
-      }
-
-      const qIndex = gameState.current_question;
-      if (gameState.status === 'question') {
-        if (me.last_question_answered === qIndex) {
-          app.innerHTML = `<div class="card"><h2>Locked in! 🔒</h2><p style="opacity:0.78;">Eyes on the stars & stage...</p></div>`;
-        } else {
-          const q = QUESTIONS[qIndex];
-          app.innerHTML = `
-            <p style="margin:0 0 12px; font-weight:800;">QUESTION ${qIndex + 1} / ${QUESTIONS.length}</p>
-            <div class="pad-grid">${q.options.map((_, i) => `<button class="pad-btn pad-${i}" onclick="submitAnswer(${i})">${shapes[i]}</button>`).join('')}</div>
-          `;
-        }
-        return;
-      }
-
-      if (gameState.status === 'results') {
-        const answered = me.last_question_answered === qIndex;
-        const won = answered && me.last_points_earned > 0;
-        app.innerHTML = `
-          <div class="result-box ${won ? 'correct-bg' : 'wrong-bg'}">
-            <h1>${won ? 'NAILED IT! 🎉' : (answered ? 'NOPE 😅' : 'TOO SLOW ⏰')}</h1>
-            <h2>${won ? `+${me.last_points_earned} pts` : '+0 pts'}</h2>
-            <p style="margin-bottom:0;">Total: <strong>${me.score} pts</strong></p>
-          </div>
-        `;
-        return;
-      }
-
-      if (gameState.status === 'leaderboard') {
-        app.innerHTML = `<div class="card"><h2>${escapeHtml(me.avatar || '🦊')} ${me.score} pts</h2><p>Streak: ${me.streak}</p></div>`;
-        return;
-      }
-
-      if (gameState.status === 'finished') {
-        app.innerHTML = `<div class="card"><h1>🎆 Happy 2027!</h1><h2>${escapeHtml(me.avatar || '🦊')} ${me.score} pts</h2></div>`;
-      }
-    }
-
-    function escapeHtml(str) {
-      return String(str).replace(/[&<>"']/g, s => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[s]));
-    }
-
-    sync();
-    setInterval(sync, 2000);
-  </script>
+  <script src="characters.js"></script>
+  <script src="hra.js"></script>
 </body>
 </html>
