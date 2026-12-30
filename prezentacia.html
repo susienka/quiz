@@ -3,624 +3,157 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>New Year Quiz 2027 • Stage</title>
+  <title>Knowledge Show — Main Stage</title>
+  <script>
+    // Supabase → Project Settings → API: rovnaké hodnoty vlož aj do hra.html.
+    const SUPABASE_URL = "https://hrsiayvckrwwdkogxivi.supabase.co";
+    const SUPABASE_ANON_KEY = "sb_publishable_MDHrdFP6C0M9LIA9Gvwi7Q_ooxqAejw";
+  </script>
+  <script>
+    // Default question bank. IDs must be unique and stable; correct is 0–3.
+    // The editor's saved bank takes precedence over these defaults on this browser.
+    const QUESTIONS = {
+      horses: [
+        { id: "horse-1", q: "What is a young horse called?", options: ["Foal", "Cub", "Calf", "Kid"], correct: 0 },
+        { id: "horse-2", q: "Which gait is faster than a walk but slower than a canter?", options: ["Gallop", "Trot", "Leap", "Pace car"], correct: 1 },
+        { id: "horse-3", q: "What do horses primarily eat?", options: ["Fish", "Hay and grass", "Insects", "Meat"], correct: 1 },
+        { id: "horse-4", q: "What is the hard covering on a horse's foot called?", options: ["Claw", "Hoof", "Paw", "Fin"], correct: 1 },
+        { id: "horse-5", q: "What is an adult female horse called?", options: ["Mare", "Stallion", "Foal", "Ram"], correct: 0 }
+      ],
+      mushrooms: [
+        { id: "mushroom-1", q: "Mushrooms belong to which kingdom?", options: ["Plants", "Animals", "Fungi", "Minerals"], correct: 2 },
+        { id: "mushroom-2", q: "What structure typically supports a mushroom's cap?", options: ["Stem", "Leaf", "Root ball", "Branch"], correct: 0 },
+        { id: "mushroom-3", q: "What do many mushrooms release to reproduce?", options: ["Seeds", "Spores", "Pollen", "Eggs"], correct: 1 },
+        { id: "mushroom-4", q: "Which part is commonly found underneath a mushroom cap?", options: ["Gills", "Feathers", "Petals", "Scales"], correct: 0 },
+        { id: "mushroom-5", q: "What should you do before eating a wild mushroom?", options: ["Guess its identity", "Rely on its colour", "Have an expert identify it", "Taste it raw"], correct: 2 }
+      ],
+      movies: [
+        { id: "movie-1", q: "Who directed Titanic?", options: ["James Cameron", "Christopher Nolan", "Greta Gerwig", "Peter Jackson"], correct: 0 },
+        { id: "movie-2", q: "Who carries the One Ring to Mordor?", options: ["Frodo", "Harry", "Luke", "Neo"], correct: 0 },
+        { id: "movie-3", q: "Which film features the character Elsa?", options: ["Frozen", "Shrek", "Cars", "Toy Story"], correct: 0 },
+        { id: "movie-4", q: "Which animal is Simba in The Lion King?", options: ["Tiger", "Lion", "Bear", "Wolf"], correct: 1 },
+        { id: "movie-5", q: "What kind of fish is Nemo?", options: ["Clownfish", "Shark", "Tuna", "Salmon"], correct: 0 }
+      ],
+      sports: [
+        { id: "sport-1", q: "How many players does a soccer team have on the field?", options: ["Seven", "Nine", "Eleven", "Thirteen"], correct: 2 },
+        { id: "sport-2", q: "In which sport is the term 'love' used for zero?", options: ["Tennis", "Boxing", "Golf", "Swimming"], correct: 0 },
+        { id: "sport-3", q: "How many rings appear on the Olympic flag?", options: ["Three", "Four", "Five", "Six"], correct: 2 },
+        { id: "sport-4", q: "Which sport uses a shuttlecock?", options: ["Badminton", "Baseball", "Rugby", "Hockey"], correct: 0 },
+        { id: "sport-5", q: "In basketball, how many points is a free throw worth?", options: ["One", "Two", "Three", "Four"], correct: 0 }
+      ]
+    };
+  </script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-  <script src="otazky.js"></script>
-  <style>
-    :root {
-      --bg-0: #060412;
-      --bg-1: #120933;
-      --glass: rgba(18, 12, 44, 0.74);
-      --glass-border: rgba(255, 255, 255, 0.14);
-      --gold: #ffd166;
-      --pink: #ff4d8d;
-      --cyan: #38bdf8;
-    }
-    * { box-sizing: border-box; font-family: 'Inter', 'Segoe UI', system-ui, sans-serif; }
-    body {
-      margin: 0;
-      min-height: 100vh;
-      color: #fff;
-      background:
-        radial-gradient(circle at 15% 15%, rgba(255, 77, 141, 0.2), transparent 45%),
-        radial-gradient(circle at 85% 20%, rgba(56, 189, 248, 0.18), transparent 45%),
-        linear-gradient(160deg, var(--bg-0), var(--bg-1));
-      overflow-x: hidden;
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      padding: 24px;
-    }
-    #fxCanvas {
-      position: fixed;
-      inset: 0;
-      width: 100vw;
-      height: 100vh;
-      pointer-events: none;
-      z-index: 0;
-    }
-    #blackoutLayer {
-      position: fixed;
-      inset: 0;
-      background: #020108;
-      opacity: 0;
-      pointer-events: none;
-      z-index: 2;
-      transition: opacity 0.45s ease;
-    }
-    #blackoutLayer.active { opacity: 0.92; }
-    #spotlightBeam {
-      position: fixed;
-      top: -120px;
-      left: 50%;
-      width: 440px;
-      height: 120vh;
-      transform: translateX(-50%) perspective(500px) rotateX(10deg);
-      background: conic-gradient(
-        from 180deg at 50% 0%,
-        transparent 40%,
-        rgba(255, 240, 180, 0.28) 49%,
-        rgba(255, 255, 255, 0.42) 50%,
-        rgba(255, 240, 180, 0.28) 51%,
-        transparent 60%
-      );
-      filter: blur(8px);
-      opacity: 0;
-      pointer-events: none;
-      z-index: 3;
-      transition: opacity 0.5s ease;
-    }
-    #spotlightBeam.active { opacity: 1; }
-
-    .wrap {
-      position: relative;
-      z-index: 4;
-      width: 100%;
-      max-width: 1180px;
-      display: flex;
-      flex-direction: column;
-      gap: 20px;
-    }
-    header {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      gap: 12px;
-      flex-wrap: wrap;
-    }
-    .brand, .pill {
-      background: var(--glass);
-      border: 1px solid var(--glass-border);
-      backdrop-filter: blur(14px);
-      padding: 10px 18px;
-      border-radius: 999px;
-      font-weight: 800;
-      box-shadow: 0 10px 30px rgba(0,0,0,0.35);
-    }
-    .stage {
-      background: var(--glass);
-      border: 1px solid var(--glass-border);
-      backdrop-filter: blur(18px);
-      border-radius: 28px;
-      padding: 38px;
-      box-shadow: 0 28px 80px rgba(0,0,0,0.55);
-      text-align: center;
-      animation: fadeUp 0.3s ease;
-    }
-    @keyframes fadeUp {
-      from { opacity: 0; transform: translateY(10px); }
-      to { opacity: 1; transform: translateY(0); }
-    }
-    h1 {
-      margin: 0 0 10px;
-      font-size: clamp(2.2rem, 4.5vw, 3.5rem);
-      font-weight: 950;
-      background: linear-gradient(95deg, #fff, var(--gold), var(--pink));
-      -webkit-background-clip: text;
-      -webkit-text-fill-color: transparent;
-    }
-    .question-text {
-      font-size: clamp(1.45rem, 2.8vw, 2.3rem);
-      font-weight: 850;
-      line-height: 1.28;
-      margin: 8px 0 30px;
-    }
-    .grid {
-      display: grid;
-      grid-template-columns: repeat(2, minmax(0, 1fr));
-      gap: 18px;
-    }
-    .opt {
-      padding: 24px 26px;
-      border-radius: 20px;
-      font-size: clamp(1.1rem, 1.8vw, 1.42rem);
-      font-weight: 800;
-      display: flex;
-      align-items: center;
-      gap: 16px;
-      text-align: left;
-      border: 1px solid rgba(255,255,255,0.22);
-      transition: transform 0.25s ease, opacity 0.3s ease;
-    }
-    .shape {
-      width: 44px; height: 44px; border-radius: 12px;
-      background: rgba(0,0,0,0.24); display: grid; place-items: center; font-size: 1.35rem;
-    }
-    .opt-0 { background: linear-gradient(135deg, #ff2a55, #b91c1c); }
-    .opt-1 { background: linear-gradient(135deg, #3b82f6, #1d4ed8); }
-    .opt-2 { background: linear-gradient(135deg, #facc15, #ca8a04); color: #121018; }
-    .opt-3 { background: linear-gradient(135deg, #22c55e, #15803d); }
-    .opt.dim { opacity: 0.22; }
-    .opt.correct-highlight { outline: 4px solid #fff; transform: scale(1.03); box-shadow: 0 0 40px rgba(255,255,255,0.55); }
-
-    .players-list { display: flex; flex-wrap: wrap; gap: 12px; justify-content: center; margin: 24px 0 30px; }
-    .player-pill {
-      background: rgba(255,255,255,0.1);
-      border: 1px solid rgba(255,255,255,0.2);
-      padding: 12px 20px; border-radius: 16px; font-size: 1.15rem; font-weight: 800;
-    }
-    .controls { margin-top: 28px; display: flex; gap: 12px; justify-content: center; flex-wrap: wrap; }
-    button {
-      border: 1px solid rgba(255,255,255,0.24);
-      padding: 14px 26px; font-size: 1.05rem; font-weight: 850; border-radius: 16px;
-      cursor: pointer; color: #fff;
-      background: linear-gradient(135deg, var(--pink), #9333ea);
-      box-shadow: 0 12px 28px rgba(255,77,141,0.32);
-    }
-    button.gold-btn { background: linear-gradient(135deg, #f59e0b, #ea580c); color: #111; }
-    button.danger { background: linear-gradient(135deg, #dc2626, #7f1d1d); }
-
-    .podium-stage {
-      background: transparent;
-      border: none;
-      box-shadow: none;
-      backdrop-filter: none;
-      padding: 10px 0 24px;
-    }
-    .podium-grid {
-      display: grid;
-      grid-template-columns: repeat(3, minmax(0, 1fr));
-      gap: 18px;
-      align-items: end;
-      max-width: 960px;
-      margin: 28px auto 0;
-    }
-    .podium-slot {
-      opacity: 0;
-      transform: translateY(45px) scale(0.92);
-      transition: all 0.55s cubic-bezier(0.22, 1, 0.36, 1);
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-    }
-    .podium-slot.revealed { opacity: 1; transform: translateY(0) scale(1); }
-    .podium-slot.slot-1 { order: 2; }
-    .podium-slot.slot-2 { order: 1; }
-    .podium-slot.slot-3 { order: 3; }
-
-    .avatar-hero {
-      font-size: 4.2rem;
-      margin-bottom: 8px;
-      filter: drop-shadow(0 12px 24px rgba(0,0,0,0.6));
-    }
-    .slot-1 .avatar-hero { font-size: 5.5rem; }
-    .podium-name { font-size: 1.45rem; font-weight: 900; margin-bottom: 4px; }
-    .podium-pts { color: var(--gold); font-weight: 800; margin-bottom: 10px; font-size: 1.15rem; }
-    .pedestal {
-      width: 100%;
-      border-radius: 22px 22px 12px 12px;
-      border: 1px solid rgba(255,255,255,0.28);
-      display: grid;
-      place-items: center;
-      font-size: 2.5rem;
-      font-weight: 950;
-      box-shadow: 0 20px 50px rgba(0,0,0,0.55);
-    }
-    .slot-1 .pedestal { height: 240px; background: linear-gradient(180deg, #ffd166, #b45309); color: #140d02; box-shadow: 0 0 65px rgba(255,209,102,0.55); }
-    .slot-2 .pedestal { height: 175px; background: linear-gradient(180deg, #cbd5e1, #475569); color: #0f172a; }
-    .slot-3 .pedestal { height: 135px; background: linear-gradient(180deg, #fb923c, #7c2d12); color: #fff7ed; }
-
-    .lb-wrap { max-width: 780px; margin: 16px auto 0; display: flex; flex-direction: column; gap: 10px; }
-    .lb-row {
-      display: flex; justify-content: space-between; align-items: center;
-      padding: 14px 22px; border-radius: 16px;
-      background: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.14);
-      font-size: 1.2rem; font-weight: 800;
-    }
-    .shake { animation: shakeBoom 0.35s ease; }
-    @keyframes shakeBoom {
-      0%,100% { transform: translate(0,0); }
-      25% { transform: translate(-7px, 4px); }
-      50% { transform: translate(7px, -4px); }
-      75% { transform: translate(-5px, -3px); }
-    }
-    @media (max-width: 760px) {
-      .grid { grid-template-columns: 1fr; }
-      .podium-grid { grid-template-columns: 1fr; }
-      .podium-slot.slot-1, .podium-slot.slot-2, .podium-slot.slot-3 { order: unset; }
-      .pedestal { height: 95px !important; }
-    }
-  </style>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@400;500;600;700&family=Outfit:wght@400;600;700;800;900&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="show.css">
+  <link rel="stylesheet" href="presentation.css">
 </head>
 <body>
-  <canvas id="fxCanvas"></canvas>
-  <div id="blackoutLayer"></div>
-  <div id="spotlightBeam"></div>
 
-  <div class="wrap">
-    <header>
-      <div class="brand">🎆 SILVESTER ARENA 2027</div>
-      <div class="pill" id="progressBadge">Connecting...</div>
-    </header>
-    <main class="stage" id="app">Loading stage...</main>
-  </div>
+  <header>
+    <div class="logo"><span>KNOWLEDGE</span> <em>SHOW</em><small>THE ULTIMATE PARTY QUIZ</small></div>
+    <div class="room-badge" id="headerRoomCode">ROOM: ----</div>
+    <div style="display:flex; gap:10px;">
+      <span class="connection-status" id="connectionStatus" role="status">Connecting…</span>
+      <span class="editor-warning" id="editorWarning" role="status"></span>
+      <button class="icon-btn" id="editorOpen" type="button" aria-label="Open question editor" title="Question editor">⚙</button>
+      <button class="btn secondary" id="audioBtn" type="button" hidden disabled>Audio disabled</button>
+      <button class="btn" id="nextBtn" onclick="handleNextAction()" style="display:none;">NEXT ▶</button>
+    </div>
+  </header>
 
-  <script>
-    const SUPABASE_URL = "https://hrsiayvckrwwdkogxivi.supabase.co";
-    const SUPABASE_KEY = "sb_publishable_MDHrdFP6C0M9LIA9Gvwi7Q_ooxqAejw";
+  <main>
+    <!-- Ľavý panel: Moderátor -->
+    <aside class="moderator-panel">
+      <div class="host-kicker">YOUR LIVE HOST</div>
+      <div class="mod-speech" id="modSpeech">Welcome to the show!</div>
+      <div class="mod-avatar-wrap" id="modAvatarWrap">🎤</div>
+      <div class="mod-name" id="modName">HOST</div>
+    </aside>
 
-    const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
-    const shapes = ['▲', '◆', '●', '■'];
-    const questionList =
-  typeof QUESTIONS !== 'undefined' && Array.isArray(QUESTIONS)
-    ? QUESTIONS
-    : (Array.isArray(window.QUESTIONS) ? window.QUESTIONS : []);
+    <!-- Stredná scéna -->
+    <section class="stage">
+      <!-- 1. Lobby -->
+      <div class="screen active" id="screen-lobby">
+        <div class="stage-eyebrow">THE SHOW STARTS HERE</div>
+        <div class="lobby-sign"><p>ROOM CODE</p><div class="lobby-code-big" id="lobbyCode">----</div><p>Join on your phone at <b>hra.html</b></p></div>
+        <div class="lobby-label">★ THE WAITING ROOM ★</div>
+        <div class="lobby-players" id="lobbyPlayers"></div>
+        <button class="btn btn-large" onclick="startGame()">START THE SHOW <span>▶</span></button>
+      </div>
 
-    let gameState = { status: 'lobby', current_question: 0 };
-    let players = [];
-    let podiumStep = 0;
-    let fxMode = 'stars';
-    let megaInterval = null;
-    let isUpdatingState = false;
+      <div class="screen" id="screen-challenge">
+        <h2 id="challengeTitle"></h2>
+        <p class="challenge-items" id="challengeText"></p>
+        <div class="challenge-items">TIME LEFT <span id="challengeTimer">20</span>s</div>
+      </div>
 
-    const canvas = document.getElementById('fxCanvas');
-    const ctx = canvas.getContext('2d');
-    let stars = [];
-    let rockets = [];
-    let sparks = [];
-    let flashAlpha = 0;
+      <!-- 2. Výber dverí -->
+      <div class="screen" id="screen-doors">
+        <h2 class="stage-title">PICK A CATEGORY!</h2><p class="stage-subtitle">VOTE ON YOUR PHONE <span class="round-timer"><span id="doorsTimer">15</span>s</span></p>
+        <div class="doors-grid" id="doorsGrid"></div>
+      </div>
 
-    function resizeCanvas() {
-      canvas.width = window.innerWidth;
-      canvas.height = window.innerHeight;
-      if (!stars.length) {
-        stars = Array.from({ length: 130 }, () => ({
-          x: Math.random() * canvas.width,
-          y: Math.random() * canvas.height,
-          r: 0.7 + Math.random() * 2.1,
-          phase: Math.random() * Math.PI * 2,
-          speed: 0.015 + Math.random() * 0.03
-        }));
-      }
-    }
-    window.addEventListener('resize', resizeCanvas);
-    resizeCanvas();
+      <!-- 3. Power Play pauza -->
+      <div class="screen" id="screen-powerplay">
+        <div class="stage-eyebrow">LET THE MISCHIEF BEGIN</div><h2 class="stage-title">⚡ POWER PLAY!</h2>
+        <p class="stage-subtitle">Send slime, ice or bombs from your phone!</p>
+        <div class="power-icons"><span>🟢</span><span>🧊</span><span>💣</span></div>
+        <div class="power-timer" id="ppTimer">10</div>
+      </div>
 
-    function spawnRocket(x = Math.random() * canvas.width, power = 1) {
-      const palette = ['#ffd166', '#ff4d8d', '#38bdf8', '#a78bfa', '#4ade80', '#fb7185', '#ffffff'];
-      rockets.push({
-        x,
-        y: canvas.height + 12,
-        vx: (Math.random() - 0.5) * 2.4,
-        vy: -(9.5 + Math.random() * 5.2 * power),
-        targetY: canvas.height * (0.08 + Math.random() * 0.34),
-        color: palette[Math.floor(Math.random() * palette.length)],
-        power
-      });
-    }
+      <!-- 4. Otázka -->
+      <div class="screen" id="screen-question">
+        <div class="timer-bar-wrap"><div class="timer-bar" id="qTimerBar"></div></div>
+        <div class="category-badge" id="qCategoryBadge">CATEGORY</div>
+        <div class="question-text" id="qText">Question...</div>
+        <div class="options-grid" id="qOptions"></div>
+      </div>
 
-    function explode(x, y, color, power = 1) {
-      const count = Math.floor((45 + Math.random() * 35) * power);
-      for (let i = 0; i < count; i++) {
-        const angle = (Math.PI * 2 * i) / count + (Math.random() - 0.5) * 0.25;
-        const speed = (2.0 + Math.random() * 6.2) * power;
-        sparks.push({
-          x, y,
-          vx: Math.cos(angle) * speed,
-          vy: Math.sin(angle) * speed,
-          alpha: 1,
-          decay: 0.009 + Math.random() * 0.014,
-          size: (1.8 + Math.random() * 2.8) * Math.min(power, 1.5),
-          color
-        });
-      }
-      if (power > 1.3) {
-        flashAlpha = Math.min(0.28, flashAlpha + 0.11);
-        document.body.classList.remove('shake');
-        void document.body.offsetWidth;
-        document.body.classList.add('shake');
-      }
-    }
+      <!-- 5. Finálna Pyramída -->
+      <div class="screen" id="screen-pyramid">
+        <h2 class="stage-title finale-title">THE GRAND FINALE</h2><div class="trophy" aria-hidden="true">🏆</div>
+        <div class="pyramid-wrap" id="pyramidWrap"></div>
+        <div id="pyrQuestionBox" style="margin-top:18px; text-align:center; font-size:1.3rem; font-weight:700;"></div>
+      </div>
 
-    function tickFx() {
-      ctx.fillStyle = fxMode === 'mega' ? 'rgba(4, 2, 14, 0.17)' : 'rgba(6, 4, 18, 0.28)';
-      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      <!-- 6. Víťaz -->
+      <div class="screen" id="screen-winner">
+        <div style="font-size:5rem;">👑</div>
+        <h1 style="font-size:3rem; color:var(--gold); margin:10px 0;" id="winnerName">Winner</h1>
+        <p style="font-size:1.4rem;">Congratulations, you conquered the pyramid!</p>
+        <button class="btn" style="margin-top:28px;" onclick="location.reload()">NEW GAME</button>
+      </div>
+    </section>
 
-      const starAlphaBase = fxMode === 'stars' ? 0.85 : 0.35;
-      for (const st of stars) {
-        st.phase += st.speed;
-        const a = (0.35 + 0.65 * Math.abs(Math.sin(st.phase))) * starAlphaBase;
-        ctx.fillStyle = `rgba(255, 250, 230, ${a.toFixed(2)})`;
-        ctx.beginPath();
-        ctx.arc(st.x, st.y, st.r, 0, Math.PI * 2);
-        ctx.fill();
-      }
+    <!-- Pravý panel: Skóre -->
+    <aside class="leaderboard">
+      <h3>★ LEADERBOARD ★</h3>
+      <div id="leaderboardList"></div>
+    </aside>
+  </main>
 
-      if (fxMode === 'lobby' && Math.random() < 0.025) spawnRocket(Math.random() * canvas.width, 0.9);
-      if (fxMode === 'results' && Math.random() < 0.05) spawnRocket(Math.random() * canvas.width, 1.1);
-      if (fxMode === 'mega' && Math.random() < 0.22) spawnRocket(Math.random() * canvas.width, 1.65);
-
-      rockets = rockets.filter(r => {
-        r.x += r.vx; r.y += r.vy; r.vy += 0.12;
-        ctx.beginPath(); ctx.arc(r.x, r.y, 3, 0, Math.PI * 2); ctx.fillStyle = r.color; ctx.fill();
-        if (r.vy >= 0 || r.y <= r.targetY) {
-          explode(r.x, r.y, r.color, r.power);
-          return false;
-        }
-        return true;
-      });
-
-      sparks = sparks.filter(s => {
-        s.x += s.vx; s.y += s.vy; s.vy += 0.065; s.vx *= 0.984; s.alpha -= s.decay;
-        if (s.alpha <= 0) return false;
-        ctx.globalAlpha = Math.max(0, s.alpha);
-        ctx.beginPath(); ctx.arc(s.x, s.y, s.size, 0, Math.PI * 2); ctx.fillStyle = s.color; ctx.fill();
-        ctx.globalAlpha = 1;
-        return true;
-      });
-
-      if (flashAlpha > 0) {
-        ctx.fillStyle = `rgba(255, 245, 220, ${flashAlpha})`;
-        ctx.fillRect(0, 0, canvas.width, canvas.height);
-        flashAlpha = Math.max(0, flashAlpha - 0.025);
-      }
-
-      requestAnimationFrame(tickFx);
-    }
-    tickFx();
-
-    function stopMega() {
-      if (megaInterval) { clearInterval(megaInterval); megaInterval = null; }
-      document.getElementById('blackoutLayer').classList.remove('active');
-      document.getElementById('spotlightBeam').classList.remove('active');
-    }
-
-    function triggerMegaSalvo() {
-      for (let i = 0; i < 9; i++) {
-        setTimeout(() => spawnRocket(canvas.width * (0.1 + Math.random() * 0.8), 1.8), i * 130);
-      }
-    }
-
-    function revealNextPodium() {
-      if (podiumStep < 3) {
-        podiumStep++;
-        if (podiumStep === 3) {
-          fxMode = 'mega';
-          document.getElementById('blackoutLayer').classList.add('active');
-          document.getElementById('spotlightBeam').classList.add('active');
-          triggerMegaSalvo();
-          megaInterval = setInterval(triggerMegaSalvo, 1700);
-        }
-        render();
-      }
-    }
-
-    async function fetchData() {
-      if (isUpdatingState) return;
-      try {
-        const [{ data: gs, error: gsErr }, { data: pl, error: plErr }] = await Promise.all([
-          sb.from('game_state').select('*').eq('id', 1).maybeSingle(),
-          sb.from('players').select('*').order('score', { ascending: false })
-        ]);
-        if (gsErr) throw new Error('game_state: ' + gsErr.message);
-        if (plErr) throw new Error('players: ' + plErr.message);
-
-        if (gs) {
-          gameState = gs;
-        } else {
-          const { data: created, error: upErr } = await sb
-            .from('game_state')
-            .upsert({ id: 1, status: 'lobby', current_question: 0, updated_at: new Date().toISOString() }, { onConflict: 'id' })
-            .select('*')
-            .single();
-          if (upErr) throw new Error('game_state init: ' + upErr.message);
-          gameState = created;
-        }
-
-        if (pl) players = pl;
-        render();
-      } catch (e) {
-        document.getElementById('progressBadge').textContent = 'Connection Error';
-        document.getElementById('app').innerHTML = `<p style="color:#fda4af;">${escapeHtml(e.message || String(e))}</p>`;
-      }
-    }
-
-    async function setGameState(status, current_question = gameState.current_question) {
-      if (status === 'question' && !questionList[current_question]) {
-        alert('Questions are not loaded (check otazky.js).');
-        return;
-      }
-
-      isUpdatingState = true;
-      try {
-        const { data, error } = await sb
-          .from('game_state')
-          .upsert({
-            id: 1,
-            status,
-            current_question,
-            updated_at: new Date().toISOString()
-          }, { onConflict: 'id' })
-          .select('*')
-          .single();
-
-        if (error) {
-          alert('Launch failed (game_state): ' + error.message);
-          return;
-        }
-
-        gameState = data || { id: 1, status, current_question };
-        podiumStep = 0;
-        stopMega();
-        render();
-      } finally {
-        isUpdatingState = false;
-      }
-    }
-
-    async function resetGame() {
-      if (!confirm("Reset entire game and clear all players?")) return;
-      isUpdatingState = true;
-      try {
-        const { error: delErr } = await sb.from('players').delete().neq('code', '');
-        if (delErr) {
-          alert('Reset players failed: ' + delErr.message);
-          return;
-        }
-        await setGameState('lobby', 0);
-        players = [];
-        render();
-      } finally {
-        isUpdatingState = false;
-      }
-    }
-
-    function render() {
-      const app = document.getElementById('app');
-      const badge = document.getElementById('progressBadge');
-      const qIndex = gameState.current_question;
-      const q = questionList[qIndex];
-
-      if (gameState.status === 'lobby') {
-        stopMega();
-        fxMode = 'lobby';
-        badge.textContent = `Lobby • ${players.length} Players`;
-        app.className = 'stage';
-        app.innerHTML = `
-          <h1>Happy New Year Quiz</h1>
-          <p style="opacity:0.8;">Pick your character on <strong>hra.html</strong> and get ready!</p>
-          <div class="players-list">
-            ${players.length
-              ? players.map(p => `<div class="player-pill">${escapeHtml(p.avatar || '🦊')} ${escapeHtml(p.name)}</div>`).join('')
-              : '<p style="opacity:0.65;">Waiting for players...</p>'}
-          </div>
-          <div class="controls">
-            <button onclick="setGameState('question', 0)">Launch Quiz 🚀</button>
-            <button class="danger" onclick="resetGame()">Reset Lobby</button>
-          </div>
-        `;
-        return;
-      }
-
-      if (gameState.status === 'question' && q) {
-        stopMega();
-        fxMode = 'stars';
-        const answeredCount = players.filter(p => p.last_question_answered === qIndex).length;
-        badge.textContent = `Q ${qIndex + 1} / ${questionList.length} • Answered ${answeredCount}/${players.length}`;
-        app.className = 'stage';
-        app.innerHTML = `
-          <div class="question-text">${escapeHtml(q.q)}</div>
-          <div class="grid">
-            ${q.options.map((opt, i) => `
-              <div class="opt opt-${i}"><div class="shape">${shapes[i]}</div><div>${escapeHtml(opt)}</div></div>
-            `).join('')}
-          </div>
-          <div class="controls"><button onclick="setGameState('results', ${qIndex})">Reveal Answer ✨</button></div>
-        `;
-        return;
-      }
-
-      if (gameState.status === 'results' && q) {
-        stopMega();
-        fxMode = 'results';
-        badge.textContent = `Answer ${qIndex + 1} / ${questionList.length}`;
-        app.className = 'stage';
-        app.innerHTML = `
-          <div class="question-text">${escapeHtml(q.q)}</div>
-          <div class="grid">
-            ${q.options.map((opt, i) => `
-              <div class="opt opt-${i} ${i === q.correct ? 'correct-highlight' : 'dim'}">
-                <div class="shape">${shapes[i]}</div><div>${escapeHtml(opt)} ${i === q.correct ? '✅' : ''}</div>
-              </div>
-            `).join('')}
-          </div>
-          <div class="controls"><button onclick="setGameState('leaderboard', ${qIndex})">Leaderboard 🏆</button></div>
-        `;
-        return;
-      }
-
-      if (gameState.status === 'leaderboard') {
-        stopMega();
-        fxMode = 'stars';
-        const isLast = qIndex + 1 >= questionList.length;
-        badge.textContent = `Standings • Q${qIndex + 1}`;
-        app.className = 'stage';
-        app.innerHTML = `
-          <h1>🏆 Leaderboard</h1>
-          <div class="lb-wrap">
-            ${players.map((p, idx) => `
-              <div class="lb-row">
-                <div>#${idx + 1} ${escapeHtml(p.avatar || '🦊')} ${escapeHtml(p.name)} ${p.streak > 2 ? `🔥${p.streak}x` : ''}</div>
-                <div>${p.score} pts</div>
-              </div>
-            `).join('')}
-          </div>
-          <div class="controls">
-            ${isLast
-              ? `<button class="gold-btn" onclick="setGameState('finished', ${qIndex})">Start Kahoot Podium 🎆</button>`
-              : `<button onclick="setGameState('question', ${qIndex + 1})">Next Question →</button>`
-            }
-          </div>
-        `;
-        return;
-      }
-
-      if (gameState.status === 'finished') {
-        badge.textContent = `Grand Finale • Step ${podiumStep}/3`;
-        app.className = 'stage podium-stage';
-        const p1 = players[0];
-        const p2 = players[1];
-        const p3 = players[2];
-
-        const show3 = podiumStep >= 1;
-        const show2 = podiumStep >= 2;
-        const show1 = podiumStep >= 3;
-
-        app.innerHTML = `
-          <h1>${show1 ? '👑 #1 CHAMPION 2027 👑' : '🎆 Kahoot Podium Reveal 🎆'}</h1>
-          <div class="podium-grid">
-            <div class="podium-slot slot-2 ${show2 ? 'revealed' : ''}">
-              ${p2 ? `<div class="avatar-hero">${escapeHtml(p2.avatar || '🦊')}</div><div class="podium-name">${escapeHtml(p2.name)}</div><div class="podium-pts">${p2.score} pts</div>` : ''}
-              <div class="pedestal">2</div>
-            </div>
-            <div class="podium-slot slot-1 ${show1 ? 'revealed' : ''}">
-              ${p1 ? `<div class="avatar-hero">${escapeHtml(p1.avatar || '🦊')}</div><div class="podium-name">${escapeHtml(p1.name)}</div><div class="podium-pts">${p1.score} pts</div>` : ''}
-              <div class="pedestal">1</div>
-            </div>
-            <div class="podium-slot slot-3 ${show3 ? 'revealed' : ''}">
-              ${p3 ? `<div class="avatar-hero">${escapeHtml(p3.avatar || '🦊')}</div><div class="podium-name">${escapeHtml(p3.name)}</div><div class="podium-pts">${p3.score} pts</div>` : ''}
-              <div class="pedestal">3</div>
-            </div>
-          </div>
-          <div class="controls">
-            ${podiumStep < 3
-              ? `<button class="gold-btn" onclick="revealNextPodium()">Reveal #${podiumStep === 0 ? '3' : (podiumStep === 1 ? '2' : '1 (SPOTLIGHT + BUM!)')} 🎬</button>`
-              : `<button class="gold-btn" onclick="triggerMegaSalvo()">💥 EXTRA BUM SALVO</button>`
-            }
-            <button class="danger" onclick="resetGame()">Reset Game</button>
-          </div>
-        `;
-      }
-    }
-
-    function escapeHtml(str) {
-      return String(str).replace(/[&<>"']/g, s => ({
-        '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'
-      }[s]));
-    }
-
-    fetchData();
-    setInterval(fetchData, 2000);
-  </script>
+  <dialog id="questionEditor" aria-labelledby="editorTitle">
+    <div class="editor-header"><div><p class="stage-eyebrow">BEHIND THE SCENES</p><h2 id="editorTitle">Question editor</h2></div><button class="icon-btn" id="editorClose" type="button" aria-label="Close question editor">✕</button></div>
+    <p class="editor-note">Changes are saved on this browser. Each category must have at least one question.</p>
+    <div class="editor-layout">
+      <div><div id="editorCounters" class="editor-counters"></div><div id="editorList" class="editor-list"></div></div>
+      <form id="questionForm">
+        <h3 id="formTitle">Add question</h3>
+        <label>Category<select id="editCategory" required><option value="horses">Horses</option><option value="mushrooms">Mushrooms</option><option value="movies">Movies</option><option value="sports">Sports</option></select></label>
+        <label>Question<textarea id="editQuestion" rows="2" required></textarea></label>
+        <div class="editor-options"><label>Option A<input id="editOption0" required></label><label>Option B<input id="editOption1" required></label><label>Option C<input id="editOption2" required></label><label>Option D<input id="editOption3" required></label></div>
+        <label>Correct answer<select id="editCorrect"><option value="0">A</option><option value="1">B</option><option value="2">C</option><option value="3">D</option></select></label>
+        <div class="editor-actions"><button class="btn" type="submit">SAVE QUESTION</button><button class="btn secondary" type="button" id="newQuestion">NEW</button><button class="btn danger" type="button" id="deleteQuestion" disabled>DELETE</button></div>
+      </form>
+    </div>
+    <details class="editor-json"><summary>Import / export JSON</summary><p>Export copies the current bank below. Paste a compatible grouped JSON bank and choose Import.</p><textarea id="editorJson" rows="6" spellcheck="false" aria-label="Question bank JSON"></textarea><div class="editor-actions"><button class="btn secondary" type="button" id="exportQuestions">EXPORT JSON</button><button class="btn secondary" type="button" id="importQuestions">IMPORT JSON</button></div></details>
+    <div class="editor-footer"><button class="btn danger" type="button" id="resetUsed">RESET USED QUESTIONS</button><p id="editorStatus" role="status" aria-live="polite"></p></div>
+  </dialog>
+  <script src="characters.js"></script>
+  <script src="question-editor.js"></script>
+  <script src="prezentacia.js"></script>
 </body>
 </html>
