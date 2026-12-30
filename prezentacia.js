@@ -101,9 +101,13 @@ function snapshot(playerId) {
     doors: state.doors, vote: p.vote, doorStats: doorStats(), openingDoor: state.openingDoor
   });
   if (state.phase === "powerplay") data.attacked = p.attacked;
+  if (state.phase === "question_reading" || state.phase === "pyramid_reading") data.q = state.currentQ.q;
   if (state.phase === "question" || state.phase === "pyramid") Object.assign(data, {
     q: state.currentQ.q, options: state.currentQ.options, answered: p.answer !== null,
     attacks: state.attacks[playerId] || []
+  });
+  if (state.phase === "reveal" || state.phase === "pyramid_reveal") Object.assign(data, {
+    q: state.currentQ.q, options: state.currentQ.options, correct: state.currentQ.correct, selected: p.answer
   });
   if (state.phase === "challenge") Object.assign(data, {
     challenge: { title: state.challenge.title, prompts: state.challenge.prompts, options: state.challenge.options },
@@ -213,6 +217,10 @@ function initConnection() {
 function startGame() {
   if (!state.connected) { status("Connect the room to Supabase first."); return; }
   if (Object.keys(state.players).length < 2) { status("At least two players must join."); return; }
+  if (Object.values(questionBank).filter(items => items.length).length < 4) {
+    status("Add questions to at least four categories in the gear menu before starting.");
+    return;
+  }
   state.round = 1;
   startDoorsPhase();
 }
@@ -222,8 +230,9 @@ function startDoorsPhase() {
   state.openingDoor = null;
   Object.values(state.players).forEach(p => { p.vote = null; p.answer = null; });
   state.attacks = {};
-  const categories = [...new Map(questionPool.map(q => [q.category, { name: q.category, icon: q.icon, key: q.categoryKey }])).values()];
-  state.doors = categories.slice(0, 4);
+  const categories = Object.keys(questionBank).filter(key => questionBank[key].length)
+    .map(key => ({ ...CATEGORY_META[key], key }));
+  state.doors = categories.length > 4 ? shuffle(categories).slice(0, 4) : categories;
   setModerator(state.round <= 2 ? 1 : 2, `Round ${state.round}: pick a category door!`,
     state.round === 3 ? "midGameSwitch" : state.round <= 2 ? "chooseDoor" : null);
   el("doorsGrid").innerHTML = state.doors.map((d, i) =>
@@ -265,7 +274,7 @@ function closeDoorVoting() {
 function resolveDoors() {
   if (state.phase !== "doors" || !state.closed) return;
   const winner = state.openingDoor;
-  state.chosenCategory = state.doors[winner].name;
+  state.chosenCategory = state.doors[winner].key;
   phase("opening", 0);
   el(`door-${winner}`).classList.remove("preview");
   el(`door-${winner}`).classList.add("winner");
@@ -292,30 +301,40 @@ function closePowerPlay() {
   syncAll();
 }
 function pickQuestion(category) {
-  let pool = questionPool.filter(q => (!category || q.category === category) && !state.used.has(q));
+  let pool = questionPool.filter(q => (!category || q.categoryKey === category) && !state.used.has(q.id));
   if (!pool.length) {
-    questionPool.filter(q => !category || q.category === category).forEach(q => state.used.delete(q));
-    pool = questionPool.filter(q => !category || q.category === category);
+    questionPool.filter(q => !category || q.categoryKey === category).forEach(q => state.used.delete(q.id));
+    pool = questionPool.filter(q => !category || q.categoryKey === category);
   }
   const unseen = pool.filter(q => !playedIds.has(q.id));
   if (unseen.length) pool = unseen;
   const q = shuffle(pool)[0];
-  state.used.add(q);
+  state.used.add(q.id);
   state.currentQuestionWasUsed = playedIds.has(q.id);
   markQuestionUsed(q.id);
   return q;
 }
 function startQuestionPhase(category) {
-  const duration = TIMINGS.questionSeconds * 1000;
-  phase("question", duration);
-  state.questionDuration = duration;
+  phase("question_reading", 0);
   state.currentQ = pickQuestion(category);
   Object.values(state.players).forEach(p => { p.answer = null; });
   el("qCategoryBadge").textContent = `${state.currentQ.icon} ${state.currentQ.category.toUpperCase()}${state.currentQuestionWasUsed ? " • PLAYED ✓" : ""}`;
   el("qText").textContent = state.currentQ.q;
+  el("qOptions").innerHTML = "";
+  el("qTimerWrap").hidden = true;
+  showScreen("screen-question");
+  el("questionStatus").textContent = "READ THE QUESTION – WAITING FOR HOST";
+  setModerator(state.round <= 2 ? 1 : 2, "Listen carefully to the question!");
+  showNext("SHOW ANSWERS ▶");
+  syncAll();
+}
+function startQuestionAnswers() {
+  const duration = TIMINGS.questionSeconds * 1000;
+  phase("question", duration);
+  state.questionDuration = duration;
   el("qOptions").innerHTML = state.currentQ.options.map((opt, i) =>
     `<div class="option-box" id="opt-${i}"><span class="opt-letter">${"ABCD"[i]}</span><span>${escapeHTML(opt)}</span></div>`).join("");
-  showScreen("screen-question");
+  el("qTimerWrap").hidden = false;
   el("questionStatus").innerHTML = 'TIME LEFT: <span id="questionTimer"></span>s';
   setModerator(state.round <= 2 ? 1 : 2, "Answer as quickly as you can!");
   syncAll();
@@ -344,9 +363,12 @@ function handleNextAction() {
   if (state.phase === "doors" && state.closed) return resolveDoors();
   if (state.phase === "opening") return startPowerPlayPhase(state.chosenCategory);
   if (state.phase === "powerplay" && state.closed) return startQuestionPhase(state.chosenCategory);
+  if (state.phase === "question_reading") return startQuestionAnswers();
   if (state.phase === "question" && state.closed) return revealAnswer();
   if (state.phase === "challenge" && state.closed) return revealChallenge();
-  if (state.phase === "pyramid" && state.closed) {
+  if (state.phase === "pyramid_reading") return startPyramidAnswers();
+  if (state.phase === "pyramid" && state.closed) return revealPyramidAnswer();
+  if (state.phase === "pyramid_reveal") {
     return state.winnerCandidate ? finishGame(state.players[state.winnerCandidate]) : nextPyramidQuestion();
   }
   if (state.phase === "host_switch" || state.phase === "finale_switch") {
@@ -433,13 +455,22 @@ function renderPyramid() {
   });
 }
 function nextPyramidQuestion() {
-  const duration = TIMINGS.questionSeconds * 1000;
-  phase("pyramid", duration);
+  phase("pyramid_reading", 0);
   state.winnerCandidate = null;
   state.currentQ = pickQuestion();
   state.attacks = {};
   Object.values(state.players).forEach(p => { p.answer = null; });
-  el("pyrQuestionBox").textContent = `${state.currentQuestionWasUsed ? "PLAYED ✓ • " : ""}${state.currentQ.q} — ${state.currentQ.options.map((o, i) => `${"ABCD"[i]}: ${o}`).join(" | ")}`;
+  el("pyrQuestionBox").textContent = `${state.currentQuestionWasUsed ? "PLAYED ✓ • " : ""}${state.currentQ.q}`;
+  el("pyrOptions").innerHTML = "";
+  el("pyramidStatus").textContent = "READ THE QUESTION – WAITING FOR HOST";
+  showNext("SHOW ANSWERS ▶");
+  syncAll();
+}
+function startPyramidAnswers() {
+  const duration = TIMINGS.questionSeconds * 1000;
+  phase("pyramid", duration);
+  el("pyrOptions").innerHTML = state.currentQ.options.map((opt, i) =>
+    `<div class="option-box" id="pyr-opt-${i}"><span class="opt-letter">${"ABCD"[i]}</span><span>${escapeHTML(opt)}</span></div>`).join("");
   syncAll();
   countdown(duration, ms => { el("pyramidStatus").textContent = `TIME LEFT: ${Math.ceil(ms / 1000)}s`; }, closePyramidQuestion);
 }
@@ -449,6 +480,14 @@ function closePyramidQuestion() {
   state.closed = true;
   el("pyramidStatus").textContent = state.winnerCandidate ?
     "SUMMIT REACHED – WAITING FOR HOST" : "ANSWERS CLOSED – WAITING FOR HOST";
+  showNext("REVEAL ANSWER ▶");
+  syncAll();
+}
+function revealPyramidAnswer() {
+  if (state.phase !== "pyramid" || !state.closed) return;
+  phase("pyramid_reveal", 0);
+  state.currentQ.options.forEach((_, i) => el(`pyr-opt-${i}`).classList.add(i === state.currentQ.correct ? "correct" : "wrong"));
+  el("pyramidStatus").textContent = "ANSWER REVEALED – WAITING FOR HOST";
   showNext(state.winnerCandidate ? "ANNOUNCE WINNER ▶" : "NEXT FINALE QUESTION ▶");
   syncAll();
 }

@@ -112,3 +112,48 @@ dialog::backdrop { background: #03051bdb; backdrop-filter: blur(7px); }
 @media (max-width: 900px) { main { grid-template-columns: 145px minmax(0, 1fr) 145px; } .leaderboard { padding: 8px 4px; } .mod-speech { font-size: .75rem; } .doors-grid { gap: 7px; } .cat-name { font-size: .75rem; } }
 @media (max-height: 700px) { header { min-height: 55px; } .lobby-code-big { font-size: 4rem; } .lobby-sign { padding: 1vh; } }
 @media (max-width: 650px) { body { overflow: auto; height: auto; min-height: 100vh; } header { flex-wrap: wrap; } main { min-height: 75vh; grid-template-columns: 100px minmax(0, 1fr); } .leaderboard { grid-column: 1 / -1; } .editor-layout { grid-template-columns: 1fr; } .editor-list { max-height: 24vh; } }
+
+.host-categories { margin: 0 0 15px; }
+.host-categories summary { cursor: pointer; color: #9feaff; font-weight: 800; }
+.category-form { display: flex; flex-wrap: wrap; gap: 10px; align-items: end; }
+.category-form label { display: grid; gap: 4px; color: #d8e6ff; font-size: .8rem; }
+.category-form input, .category-form select { max-width: 220px; padding: 8px; border: 1px solid #607aaf; border-radius: 8px; background: #0c1530; color: white; }
+.category-form .btn { font-size: .7rem; }
+.cat-name { overflow-wrap: anywhere; max-width: 100%; }
+#screen-question, #screen-pyramid { overflow-y: auto; justify-content: safe center; }
+.question-text, #pyrQuestionBox, .option-box { overflow-wrap: anywhere; }
+.option-box > span:last-child { min-width: 0; }
+.door-card:nth-child(4n+2) { --door: #86f3a5; --door-dark: #164b3a; }
+.door-card:nth-child(4n+3) { --door: #6de6ff; --door-dark: #163d74; }
+.door-card:nth-child(4n+4) { --door: #f397f9; --door-dark: #4a1a70; }
+.door-card:nth-child(4n+1) { --door: #ffc571; --door-dark: #704026; }
+.door-card { animation: door-arrival .7s cubic-bezier(.16,1,.3,1) backwards; }
+.door-card:nth-child(2) { animation-delay: .1s; }
+.door-card:nth-child(3) { animation-delay: .2s; }
+.door-card:nth-child(4) { animation-delay: .3s; }
+.door-card.preview { animation: door-leader 1.1s ease-in-out infinite alternate; }
+.door-card.winner { transition: transform 1.4s cubic-bezier(.2,.8,.2,1), box-shadow .6s; }
+.power-icons span { animation: power-bounce 2.4s ease-in-out infinite; }
+.power-icons span:nth-child(2) { animation-delay: -.8s; }
+.power-icons span:nth-child(3) { animation-delay: -1.6s; }
+.option-box { animation: answer-arrival .5s cubic-bezier(.16,1,.3,1) backwards; }
+.option-box:nth-child(2) { animation-delay: .08s; }
+.option-box:nth-child(3) { animation-delay: .16s; }
+.option-box:nth-child(4) { animation-delay: .24s; }
+.option-box.correct { animation: correct-flash .75s ease-out; box-shadow: 0 0 25px #76ff9a99, inset 0 0 20px #c7ffae55; }
+.pyramid-wrap { height: min(34vh, 300px); }
+.pyramid-step { animation: stair-light 3s ease-in-out infinite alternate; }
+.pyramid-step:nth-child(even) { animation-delay: -1.5s; }
+.pyr-token { transition: bottom 1s cubic-bezier(.2,1.4,.4,1), left 1s cubic-bezier(.2,1.4,.4,1); }
+.trophy { animation: trophy-glow 2.5s ease-in-out infinite alternate; }
+#pyrQuestionBox { margin-top: 6px !important; }
+.pyramid-options { gap: 5px; margin-top: 5px; }
+.pyramid-options .option-box { padding: 4px 8px; font-size: clamp(.65rem, .9vw, .9rem); }
+.pyramid-options .opt-letter { width: 25px; height: 25px; }
+@keyframes door-arrival { from { opacity: 0; transform: translateY(28px) rotateY(-12deg) scale(.9); } to { opacity: 1; transform: none; } }
+@keyframes door-leader { from { filter: brightness(1); } to { filter: brightness(1.35); } }
+@keyframes power-bounce { 50% { transform: translateY(-12px) rotate(8deg) scale(1.1); } }
+@keyframes answer-arrival { from { opacity: 0; transform: translateY(14px) scale(.96); } to { opacity: 1; transform: none; } }
+@keyframes correct-flash { 0% { filter: brightness(2.5); transform: scale(1.04); } 100% { filter: brightness(1); transform: none; } }
+@keyframes stair-light { from { filter: brightness(.9); } to { filter: brightness(1.22); } }
+@keyframes trophy-glow { from { transform: scale(1); filter: drop-shadow(0 0 8px #ffd478); } to { transform: scale(1.12); filter: drop-shadow(0 0 24px #fff3a2); } }

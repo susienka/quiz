@@ -125,6 +125,10 @@ function receiveState(data) {
       `<button class="btn" ${data.attacked || data.closed ? "disabled" : ""} onclick="sendAttack('${escapeHTML(p.id)}', this)">${characterImage(p.avatar)} ${escapeHTML(p.name)}</button>`).join("");
     document.querySelectorAll(".btn.pp").forEach(button => { button.disabled = Boolean(data.closed); });
     showScreen("screen-powerplay");
+  } else if (data.phase === "question_reading" || data.phase === "pyramid_reading") {
+    el("qText").textContent = data.q;
+    el("optionsList").replaceChildren();
+    showScreen("screen-question");
   } else if (data.phase === "question" || data.phase === "pyramid") {
     el("qText").textContent = data.q;
     el("optionsList").innerHTML = data.options.map((opt, i) =>
@@ -134,6 +138,11 @@ function receiveState(data) {
       effectQueue = [...data.attacks];
       nextEffect();
     }
+  } else if (data.phase === "reveal" || data.phase === "pyramid_reveal") {
+    el("qText").textContent = data.q;
+    el("optionsList").innerHTML = data.options.map((opt, i) =>
+      `<button class="btn opt${i === data.correct ? " answer-correct" : i === data.selected ? " answer-wrong" : ""}" disabled>${"ABCD"[i]}: ${escapeHTML(opt)}${i === data.correct ? " ✓" : ""}</button>`).join("");
+    showScreen("screen-question");
   } else if (data.phase === "challenge") {
     challengeAnswers = [];
     el("challengeTitle").textContent = data.challenge.title;
@@ -187,7 +196,11 @@ function renderPhaseStatus() {
   else if (current.deadline && messages[current.phase]) {
     const remaining = Math.max(0, Math.ceil((current.deadline - Date.now() - hostClockOffset) / 1000));
     status.textContent = remaining ? `TIME LEFT: ${remaining}s` : "TIME'S UP – WAITING FOR HOST";
-  } else if (["opening", "reveal", "challenge_reveal", "host_switch", "finale_switch"].includes(current.phase)) {
+  } else if (["question_reading", "pyramid_reading"].includes(current.phase)) {
+    status.textContent = "LISTEN TO THE QUESTION – ANSWERS COMING NEXT";
+  } else if (["reveal", "pyramid_reveal"].includes(current.phase)) {
+    status.textContent = "CORRECT ANSWER REVEALED – WAITING FOR HOST";
+  } else if (["opening", "challenge_reveal", "host_switch", "finale_switch"].includes(current.phase)) {
     status.textContent = "WAITING FOR HOST";
   } else status.textContent = "";
 }

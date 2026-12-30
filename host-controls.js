@@ -124,8 +124,8 @@ function startMusic(track, userGesture = false) {
 }
 function setMusicPhase(phaseName) {
   const track = phaseName === "lobby" ? "lobby" :
-    ["pyramid", "winner", "finale_switch"].includes(phaseName) ? "finale" :
-      phaseName === "question" ? "tension" : "gameplay";
+    ["pyramid", "pyramid_reading", "pyramid_reveal", "winner", "finale_switch"].includes(phaseName) ? "finale" :
+      ["question", "question_reading", "reveal"].includes(phaseName) ? "tension" : "gameplay";
   if (musicPhase === track && !musicPlayer.paused) return;
   musicPhase = track;
   startMusic(track);
