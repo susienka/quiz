@@ -268,6 +268,7 @@
     let podiumStep = 0;
     let fxMode = 'stars';
     let megaInterval = null;
+    let isUpdatingState = false;
 
     const canvas = document.getElementById('fxCanvas');
     const ctx = canvas.getContext('2d');
@@ -402,14 +403,27 @@
     }
 
     async function fetchData() {
+      if (isUpdatingState) return;
       try {
         const [{ data: gs, error: gsErr }, { data: pl, error: plErr }] = await Promise.all([
-          sb.from('game_state').select('*').eq('id', 1).single(),
+          sb.from('game_state').select('*').eq('id', 1).maybeSingle(),
           sb.from('players').select('*').order('score', { ascending: false })
         ]);
         if (gsErr) throw new Error('game_state: ' + gsErr.message);
         if (plErr) throw new Error('players: ' + plErr.message);
-        if (gs) gameState = gs;
+
+        if (gs) {
+          gameState = gs;
+        } else {
+          const { data: created, error: upErr } = await sb
+            .from('game_state')
+            .upsert({ id: 1, status: 'lobby', current_question: 0, updated_at: new Date().toISOString() }, { onConflict: 'id' })
+            .select('*')
+            .single();
+          if (upErr) throw new Error('game_state init: ' + upErr.message);
+          gameState = created;
+        }
+
         if (pl) players = pl;
         render();
       } catch (e) {
@@ -419,21 +433,53 @@
     }
 
     async function setGameState(status, current_question = gameState.current_question) {
-      await sb.from('game_state').update({
-        status, current_question, updated_at: new Date().toISOString()
-      }).eq('id', 1);
-      gameState.status = status;
-      gameState.current_question = current_question;
-      podiumStep = 0;
-      stopMega();
-      render();
+      if (status === 'question' && !questionList[current_question]) {
+        alert('Questions are not loaded (check otazky.js).');
+        return;
+      }
+
+      isUpdatingState = true;
+      try {
+        const { data, error } = await sb
+          .from('game_state')
+          .upsert({
+            id: 1,
+            status,
+            current_question,
+            updated_at: new Date().toISOString()
+          }, { onConflict: 'id' })
+          .select('*')
+          .single();
+
+        if (error) {
+          alert('Launch failed (game_state): ' + error.message);
+          return;
+        }
+
+        gameState = data || { id: 1, status, current_question };
+        podiumStep = 0;
+        stopMega();
+        render();
+      } finally {
+        isUpdatingState = false;
+      }
     }
 
     async function resetGame() {
       if (!confirm("Reset entire game and clear all players?")) return;
-      await sb.from('players').delete().neq('code', '');
-      await setGameState('lobby', 0);
-      fetchData();
+      isUpdatingState = true;
+      try {
+        const { error: delErr } = await sb.from('players').delete().neq('code', '');
+        if (delErr) {
+          alert('Reset players failed: ' + delErr.message);
+          return;
+        }
+        await setGameState('lobby', 0);
+        players = [];
+        render();
+      } finally {
+        isUpdatingState = false;
+      }
     }
 
     function render() {
