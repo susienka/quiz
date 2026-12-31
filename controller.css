@@ -182,3 +182,29 @@ body > .phase-status:empty, body > .status:empty { display: none; }
   .btn.opt { min-height: 48px; }
   #qText { padding: 10px; }
 }
+
+.pp-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.btn.pp:nth-child(4) { border-color: #ffcc78; background: linear-gradient(#8b5227, #462831); box-shadow: inset 0 1px #ffffff55, 0 0 15px #ffb65f77; }
+.bites-notice { padding: 8px; border: 2px dashed #ffd175; border-radius: 12px; background: #6a3b22; color: #fff1bd; font-size: .75rem; font-weight: 900; animation: bites-flicker .7s ease-in-out infinite alternate; }
+.bites-notice[hidden] { display: none; }
+@keyframes bites-flicker { to { box-shadow: 0 0 18px #ffb347; transform: rotate(-1deg); } }
+.mobile-awards { display: grid; width: 100%; gap: 10px; }
+.mobile-awards .award-card { padding: 12px; border: 2px solid #e8c879; border-radius: 16px; background: linear-gradient(140deg, #49355e, #182543); box-shadow: 0 0 16px #ffce4d44; text-align: center; }
+.mobile-awards h3 { margin: 0 0 8px; color: #ffe5a0; font: 700 1rem Fredoka, sans-serif; }
+.mobile-awards p { margin: 8px 0 0; color: #bceeff; font-size: .8rem; font-weight: 800; }
+.mobile-awards .award-winners { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; }
+.mobile-awards .award-player { display: flex; align-items: center; gap: 5px; font-weight: 800; overflow-wrap: anywhere; }
+.mobile-awards .character-image { width: 42px; height: 42px; }
+@media (orientation: landscape) and (max-height: 500px) {
+  .pp-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .mobile-awards { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+
+.btn.door.tie-out:disabled { opacity: .3; filter: grayscale(1); }
+.boost-btn { width: 100%; border-color: #ff8ed4; background: linear-gradient(#a9388f, #4f1d63); }
+.boost-btn[aria-pressed="true"] { background: linear-gradient(#ffb13d, #d02f8a); box-shadow: 0 0 22px #ff65cbaa; }
+.boost-btn:disabled { opacity: 1; }
+.boost-btn[hidden] { display: none; }
+.pause-overlay { position: fixed; z-index: 1001; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; background: #080c24e6; color: #ffe59d; font: 700 3.5rem Fredoka, sans-serif; letter-spacing: .1em; }
+.pause-overlay small { color: #d5e0ff; font: 700 .9rem Outfit, sans-serif; letter-spacing: .02em; }
+.pause-overlay[hidden] { display: none; }

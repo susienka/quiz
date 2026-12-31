@@ -19,6 +19,21 @@
       tension: "./assets/audio/tension.mp3",
       finale: "./assets/audio/finale.mp3"
     };
+    const TIEBREAK_SECONDS = 7;
+    // Optional sound files; a synthesized sound plays when a file is missing.
+    const SFX_CLIPS = {
+      tick: "./assets/audio/sfx/countdown-tick.mp3",
+      door: "./assets/audio/sfx/door-open.mp3",
+      whoosh: "./assets/audio/sfx/whoosh.mp3",
+      correct: "./assets/audio/sfx/correct.mp3",
+      wrong: "./assets/audio/sfx/wrong.mp3",
+      fanfare: "./assets/audio/sfx/fanfare.mp3",
+      slime: "./assets/audio/sfx/slime-splat.mp3",
+      ice: "./assets/audio/sfx/ice-crack.mp3",
+      bombFuse: "./assets/audio/sfx/bomb-fuse.mp3",
+      bombBoom: "./assets/audio/sfx/bomb-boom.mp3",
+      chomp: "./assets/audio/sfx/chomp.mp3"
+    };
     // Default question bank. IDs must be unique and stable; correct is 0–3.
     // The editor's saved bank takes precedence over these defaults on this browser.
     const QUESTIONS = {
@@ -53,6 +68,7 @@
     };
   </script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.9.4/dist/confetti.browser.min.js" onerror="console.warn('Confetti library unavailable; CSS celebration remains active.')"></script>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@400;500;600;700&family=Outfit:wght@400;600;700;800;900&display=swap" rel="stylesheet">
@@ -64,21 +80,37 @@
   <header>
     <div class="logo"><span>KNOWLEDGE</span> <em>SHOW</em><small>THE ULTIMATE PARTY QUIZ</small></div>
     <div class="room-badge" id="headerRoomCode">ROOM: ----</div>
-    <div class="header-actions">
-      <span class="connection-status" id="connectionStatus" role="status">Connecting…</span>
-      <span class="editor-warning" id="editorWarning" role="status"></span>
-      <span class="editor-warning" id="timingWarning" role="status"></span>
-      <button class="icon-btn" id="editorOpen" type="button" aria-label="Open question editor" title="Question editor">⚙</button>
-      <button class="btn secondary" id="audioBtn" type="button">ENABLE AUDIO</button>
-      <button class="btn secondary" id="musicToggle" type="button" aria-pressed="true">MUSIC ON</button>
-      <label class="volume-control">VOLUME <input id="musicVolume" type="range" min="0" max="100" step="1" value="35" aria-label="Music volume"></label>
-      <button class="btn" id="nextBtn" onclick="handleNextAction()" style="display:none;">NEXT ▶</button>
-    </div>
+    <span class="connection-status" id="connectionStatus" role="status">Connecting…</span>
+    <span class="editor-warning" id="editorWarning" role="status"></span>
+    <span class="editor-warning" id="timingWarning" role="status"></span>
+    <details class="host-control-bar">
+      <summary title="Space: Next · R: Reveal · M: Music · F: Fullscreen">HOST CONTROLS</summary>
+      <div class="host-control-panel">
+        <div class="header-actions">
+          <button class="icon-btn" id="editorOpen" type="button" aria-label="Open question editor" title="Question editor">⚙</button>
+          <button class="btn secondary" id="audioBtn" type="button">ENABLE AUDIO</button>
+          <button class="btn secondary" id="musicToggle" type="button" aria-pressed="true">MUSIC ON</button>
+          <label class="volume-control">VOLUME <input id="musicVolume" type="range" min="0" max="100" step="1" value="35" aria-label="Music volume"></label>
+          <button class="btn secondary" id="fullscreenBtn" type="button">FULLSCREEN</button>
+          <button class="btn danger" id="skipBtn" type="button" disabled>SKIP QUESTION</button>
+        </div>
+        <div class="remote-pairing">
+          <button class="btn secondary" id="remoteShowPin" type="button">SHOW REMOTE PIN</button>
+          <code id="remotePin" hidden></code>
+          <button class="btn secondary" id="remoteCopy" type="button">COPY REMOTE LINK</button>
+          <button class="btn secondary" id="remoteNewPin" type="button">NEW PIN</button>
+          <span id="remoteStatus" role="status"></span>
+        </div>
+        <small class="host-shortcuts">SPACE: NEXT · R: REVEAL · M: MUSIC · F: FULLSCREEN</small>
+      </div>
+    </details>
+    <button class="btn" id="nextBtn" onclick="handleNextAction()" style="display:none;">NEXT ▶</button>
   </header>
   <div class="music-status" id="musicStatus" role="status" aria-live="polite"></div>
 
   <main>
     <section class="stage" data-screen="screen-lobby">
+      <div class="pause-banner" id="pauseBanner" role="status" hidden>PAUSED</div>
       <aside class="moderator-panel" aria-label="Show host">
         <span id="modSpeech" hidden></span>
         <div class="mod-avatar-wrap" id="modAvatarWrap">HOST</div>
@@ -111,8 +143,9 @@
       <!-- 3. Power Play pauza -->
       <div class="screen" id="screen-powerplay">
         <div class="stage-eyebrow">LET THE MISCHIEF BEGIN</div><h2 class="stage-title">⚡ POWER PLAY!</h2>
-        <p class="stage-subtitle">Send slime, ice or bombs from your phone!</p>
-        <div class="power-icons"><span>🟢</span><span>🧊</span><span>💣</span></div>
+        <p class="stage-subtitle">Send slime, ice, bombs or bites from your phone!</p>
+        <div class="power-icons"><span>🟢</span><span>🧊</span><span>💣</span><span>🦷</span></div>
+        <div class="host-bites-effect" id="hostBitesEffect" aria-hidden="true"><span>LETTER MUNCHER!</span><i></i><i></i><i></i><i></i><i></i></div>
         <div class="power-timer" id="ppTimer">10</div>
         <p class="host-gate-status" id="powerStatus" role="status"></p>
       </div>
@@ -130,9 +163,11 @@
       <!-- 5. Finálna Pyramída -->
       <div class="screen" id="screen-pyramid">
         <h2 class="stage-title finale-title">THE GRAND FINALE</h2><div class="trophy" aria-hidden="true">🏆</div>
+        <div class="summit-spotlight" aria-hidden="true"></div>
         <div class="pyramid-wrap" id="pyramidWrap"></div>
         <div class="pyramid-question-panel">
           <div id="pyrQuestionBox"></div>
+          <p class="boost-status" id="boostStatus" role="status"></p>
           <div class="answer-progress" id="pyramidAnswerProgress" aria-label="Answer progress"></div>
           <div class="options-grid pyramid-options" id="pyrOptions"></div>
           <p class="host-gate-status" id="pyramidStatus" role="status"></p>
@@ -160,6 +195,13 @@
         <h1 id="winnerName">Winner</h1>
         <p class="winner-caption">You conquered the pyramid!</p>
         <button class="btn winner-restart" onclick="location.reload()">NEW GAME</button>
+      </div>
+
+      <div class="screen" id="screen-awards">
+        <div class="stage-eyebrow">THE PARTY HALL OF FAME</div>
+        <h2 class="stage-title finale-title">END-OF-GAME AWARDS</h2>
+        <div class="awards-grid" id="awardsList"></div>
+        <button class="btn" onclick="location.reload()">NEW GAME</button>
       </div>
     </section>
   </main>
@@ -204,7 +246,9 @@
   </dialog>
   <script src="characters.js"></script>
   <script src="question-editor.js"></script>
+  <script src="sfx.js"></script>
   <script src="host-controls.js"></script>
+  <script src="party.js"></script>
   <script src="prezentacia.js"></script>
 </body>
 </html>

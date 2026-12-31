@@ -14,10 +14,15 @@ let selectedAttack = "goo";
 let selectedTargetId = "";
 let iceRemaining = 0;
 let effectQueue = [];
+let bitesTimer = null;
+let bittenOptions = [];
 let challengeAnswers = [];
 let selectedChallengeIndex = null;
 const CHALLENGE_COLORS = ["#5deaff", "#ff8ed4", "#ffd576", "#a3f793", "#c79cff", "#ffad85"];
 let hostClockOffset = 0;
+sfx.isMuted = () => Boolean(current?.muted);
+// Phones allow audio only after a tap.
+document.addEventListener("pointerdown", () => sfx.unlock());
 
 function showScreen(id) {
   document.querySelectorAll(".screen").forEach(s => s.classList.toggle("active", s.id === id));
@@ -35,7 +40,7 @@ function sendJoin() {
   send("join", { id: playerId, name, avatar });
 }
 function action(type, value, extra = {}) {
-  if (!current || current.closed) return;
+  if (!current || current.closed || current.paused) return;
   pending = { id: playerId, phaseId: current.phaseId, type, value, ...extra };
   send("action", pending);
 }
@@ -106,11 +111,13 @@ function receiveState(data) {
   if (current && data.phaseId === current.phaseId && current.phase === "powerplay" && current.attacked && !data.attacked) return;
   const changed = !current || data.phaseId !== current.phaseId;
   current = data;
+  el("pauseOverlay").hidden = !data.paused;
   if (Number.isFinite(data.hostTime)) hostClockOffset = data.hostTime - Date.now();
   if (pending && (pending.phaseId !== data.phaseId ||
       data.closed ||
       (pending.type === "vote" && data.vote === pending.value) ||
       (pending.type === "attack" && data.attacked) ||
+      (pending.type === "boost" && data.boost === pending.value) ||
       (["answer", "challenge"].includes(pending.type) && data.answered))) pending = null;
   if (!changed) {
     if (data.phase === "doors") renderDoorStats(data);
@@ -124,7 +131,7 @@ function receiveState(data) {
     const artworks = doorArtworks(data.doors);
     el("doorsList").innerHTML = data.doors.map((d, i) => {
       const art = artworks[i];
-      return `<button class="btn door${art ? " has-art" : ""}${data.vote === i ? " selected" : ""}${data.phase === "opening" && data.openingDoor === i ? " winner" : ""}" ${data.phase === "opening" || data.closed ? "disabled" : ""} data-category="${escapeHTML(d.key || d.name.toLowerCase())}" onclick="voteDoor(${i}, this)">${art ? `<img class="mobile-door-art" src="${art}" alt="" onerror="this.parentElement.classList.add('art-missing');this.remove()">` : ""}<span class="mobile-door-icon">${escapeHTML(d.icon)}</span><span class="mobile-door-name">${escapeHTML(d.name.toUpperCase())}</span><span class="mobile-tokens" id="mobile-tokens-${i}"></span><span class="mobile-votes" id="mobile-votes-${i}">0%</span></button>`;
+      return `<button class="btn door${art ? " has-art" : ""}${data.vote === i ? " selected" : ""}${data.phase === "opening" && data.openingDoor === i ? " winner" : ""}${data.tiedDoors && !data.tiedDoors.includes(i) ? " tie-out" : ""}" ${data.phase === "opening" || data.closed || (data.tiedDoors && !data.tiedDoors.includes(i)) ? "disabled" : ""} data-category="${escapeHTML(d.key || d.name.toLowerCase())}" onclick="voteDoor(${i}, this)">${art ? `<img class="mobile-door-art" src="${art}" alt="" onerror="this.parentElement.classList.add('art-missing');this.remove()">` : ""}<span class="mobile-door-icon">${escapeHTML(d.icon)}</span><span class="mobile-door-name">${escapeHTML(d.name.toUpperCase())}</span><span class="mobile-tokens" id="mobile-tokens-${i}"></span><span class="mobile-votes" id="mobile-votes-${i}">0%</span></button>`;
     }).join("");
     showScreen("screen-doors");
     renderDoorStats(data);
@@ -141,9 +148,9 @@ function receiveState(data) {
   } else if (data.phase === "question" || data.phase === "pyramid") {
     el("qText").textContent = data.q;
     el("optionsList").innerHTML = data.options.map((opt, i) =>
-      `<button class="btn opt" ${data.answered || data.closed ? "disabled" : ""} onclick="submitAnswer(${i}, this)"><span class="mobile-option-letter">${"ABCD"[i]}</span><span>${escapeHTML(opt)}</span></button>`).join("");
+      `<button class="btn opt" ${data.answered || data.closed || data.spectator ? "disabled" : ""} onclick="submitAnswer(${i}, this)"><span class="mobile-option-letter">${"ABCD"[i]}</span><span>${escapeHTML(opt)}</span></button>`).join("");
     showScreen("screen-question");
-    if (!data.answered && !data.closed) {
+    if (!data.answered && !data.closed && !data.spectator) {
       effectQueue = [...data.attacks];
       nextEffect();
     }
@@ -152,6 +159,7 @@ function receiveState(data) {
     el("optionsList").innerHTML = data.options.map((opt, i) =>
       `<button class="btn opt${i === data.correct ? " answer-correct" : i === data.selected ? " answer-wrong" : ""}" disabled><span class="mobile-option-letter">${"ABCD"[i]}</span><span>${escapeHTML(opt)}${i === data.correct ? " ✓" : ""}</span></button>`).join("");
     showScreen("screen-question");
+    if (!data.spectator) sfx.play(data.selected === data.correct ? "correct" : "wrong");
   } else if (data.phase === "challenge") {
     challengeAnswers = Array(data.challenge.prompts.length).fill(null);
     selectedChallengeIndex = null;
@@ -165,6 +173,9 @@ function receiveState(data) {
     el("winnerText").textContent = `Winner: ${data.winner}!`;
     el("winnerAvatar").innerHTML = characterImage(data.winnerAvatar);
     showScreen("screen-winner");
+  } else if (data.phase === "awards") {
+    el("mobileAwards").innerHTML = awardsMarkup(data.awards);
+    showScreen("screen-awards");
   } else {
     el("waitText").textContent = data.phase === "lobby" ? `Welcome, ${name}! Waiting for the show to start.` :
       data.phase === "opening" ? "The doors are opening!" : "Watch the main screen.";
@@ -187,8 +198,9 @@ function receiveState(data) {
       if (data.closed) button.disabled = true;
     });
     el("doorVoteFeedback").textContent = data.phase === "opening" ? "THE DOOR IS OPENING!" :
+      data.closed && !Number.isInteger(data.openingDoor) ? "TIE! GET READY FOR THE TIE-BREAKER" :
       data.closed ? "VOTING CLOSED – WAITING FOR HOST" :
-        Number.isInteger(data.vote) && data.doors[data.vote] ? `VOTED: ${data.doors[data.vote].name.toUpperCase()} ✓ · YOU CAN CHANGE YOUR VOTE` : "PICK YOUR FAVORITE DOOR";
+        Number.isInteger(data.vote) && data.doors[data.vote] ? `VOTED: ${data.doors[data.vote].name.toUpperCase()} ✓ · YOU CAN CHANGE YOUR VOTE` : data.tiedDoors ? "TIE-BREAKER! VOTE NOW!" : "PICK YOUR FAVORITE DOOR";
   }
 }
 function lockPhaseInputs() {
@@ -196,7 +208,21 @@ function lockPhaseInputs() {
   document.querySelectorAll("#doorsList button, #targetsList button, #launchAttackBtn, .btn.pp, #optionsList button, #challengeOptions button")
     .forEach(button => { button.disabled = true; });
 }
+function renderExtras() {
+  const boost = el("boostBtn");
+  const boosted = pending?.type === "boost" ? pending.value : Boolean(current?.boost);
+  boost.hidden = !(current?.canBoost || (boosted && current?.phase.startsWith("pyramid")));
+  boost.disabled = !current?.canBoost;
+  boost.setAttribute("aria-pressed", String(boosted));
+  boost.textContent = boosted ? "BOOST ON: +2 IF RIGHT, −1 IF WRONG" : "DOUBLE OR NOTHING?";
+}
+function toggleBoost() {
+  if (!current?.canBoost) return;
+  action("boost", !(pending?.type === "boost" ? pending.value : current.boost));
+  renderExtras();
+}
 function renderPhaseStatus() {
+  renderExtras();
   if (!current) return;
   const messages = {
     doors: "VOTING CLOSED – WAITING FOR HOST",
@@ -206,7 +232,10 @@ function renderPhaseStatus() {
     challenge: "CHALLENGE CLOSED – WAITING FOR HOST"
   };
   const status = el("gamePhaseStatus");
-  if (current.closed && messages[current.phase]) status.textContent = messages[current.phase];
+  if (current.spectator && ["pyramid", "pyramid_reading"].includes(current.phase)) {
+    status.textContent = "SUDDEN DEATH – CHEER FOR THE FINALISTS!";
+  } else if (current.paused) status.textContent = "PAUSED BY THE HOST";
+  else if (current.closed && messages[current.phase]) status.textContent = messages[current.phase];
   else if (current.deadline && messages[current.phase]) {
     const remaining = Math.max(0, Math.ceil((current.deadline - Date.now() - hostClockOffset) / 1000));
     status.textContent = remaining ? `TIME LEFT: ${remaining}s` : "TIME'S UP – WAITING FOR HOST";
@@ -344,6 +373,7 @@ function drawChallengeLines() {
 window.addEventListener("resize", drawChallengeLines);
 function clearEffects() {
   effectQueue = [];
+  restoreBites();
   el("gooCanvas").style.display = "none";
   el("iceOverlay").style.display = "none";
   el("bombOverlay").replaceChildren();
@@ -356,9 +386,48 @@ function nextEffect() {
     void screen.offsetWidth;
     screen.classList.add("shaking");
   }
+  if (effect) sfx.play({ goo: "slime", ice: "ice", bomb: "bombFuse", bites: "chomp" }[effect]);
   if (effect === "goo") activateGoo();
   if (effect === "ice") activateIce();
   if (effect === "bomb") activateBombs();
+  if (effect === "bites") activateBites();
+}
+function restoreBites() {
+  clearTimeout(bitesTimer);
+  bitesTimer = null;
+  bittenOptions.forEach(({ node, original }) => { node.textContent = original; });
+  bittenOptions = [];
+  el("bitesNotice").hidden = true;
+}
+function activateBites() {
+  const nodes = [...el("optionsList").querySelectorAll(".opt > span:last-child")];
+  bittenOptions = nodes.map(node => ({ node, original: node.textContent }));
+  const letters = bittenOptions.map(({ original }) => Array.from(original));
+  const remaining = letters.map(option => option.filter(char => !/\s/u.test(char)).length);
+  const candidates = letters.flatMap((option, i) =>
+    option.flatMap((char, j) => /\s/u.test(char) ? [] : [{ i, j }]));
+  for (let i = candidates.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [candidates[i], candidates[j]] = [candidates[j], candidates[i]];
+  }
+  const target = Math.round(candidates.length * .35);
+  let hidden = 0;
+  const deferred = [];
+  candidates.forEach(candidate => {
+    if (hidden >= target) return;
+    if (remaining[candidate.i] <= 1) { deferred.push(candidate); return; }
+    letters[candidate.i][candidate.j] = "_";
+    remaining[candidate.i]--;
+    hidden++;
+  });
+  for (const candidate of deferred) {
+    if (hidden >= target) break;
+    letters[candidate.i][candidate.j] = "_";
+    hidden++;
+  }
+  bittenOptions.forEach(({ node }, i) => { node.textContent = letters[i].join(""); });
+  el("bitesNotice").hidden = false;
+  bitesTimer = setTimeout(() => { restoreBites(); nextEffect(); }, 6000);
 }
 function activateGoo() {
   const canvas = el("gooCanvas");
@@ -446,6 +515,7 @@ function activateIce() {
   el("iceOverlay").style.display = "flex";
 }
 function tapIce() {
+  sfx.play("ice");
   if (--iceRemaining <= 0) {
     el("iceOverlay").style.display = "none";
     nextEffect();
@@ -460,7 +530,7 @@ function activateBombs() {
     button.textContent = "💣";
     button.setAttribute("aria-label", "Remove bomb");
     button.style.cssText = `left:${8 + (i % 3) * 30}%;top:${25 + Math.floor(i / 3) * 23}%;pointer-events:auto;background:none;border:0;cursor:pointer`;
-    button.onclick = () => { button.remove(); if (!wrap.children.length) nextEffect(); };
+    button.onclick = () => { sfx.play("bombBoom"); button.remove(); if (!wrap.children.length) nextEffect(); };
     wrap.appendChild(button);
   }
 }

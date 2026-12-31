@@ -9,6 +9,18 @@
     const SUPABASE_URL = "https://hrsiayvckrwwdkogxivi.supabase.co";
     const SUPABASE_ANON_KEY = "sb_publishable_MDHrdFP6C0M9LIA9Gvwi7Q_ooxqAejw";
   </script>
+  <script>
+    // Optional sound files; a synthesized sound plays when a file is missing.
+    const SFX_CLIPS = {
+      correct: "./assets/audio/sfx/correct.mp3",
+      wrong: "./assets/audio/sfx/wrong.mp3",
+      slime: "./assets/audio/sfx/slime-splat.mp3",
+      ice: "./assets/audio/sfx/ice-crack.mp3",
+      bombFuse: "./assets/audio/sfx/bomb-fuse.mp3",
+      bombBoom: "./assets/audio/sfx/bomb-boom.mp3",
+      chomp: "./assets/audio/sfx/chomp.mp3"
+    };
+  </script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -68,6 +80,7 @@
       <button class="btn pp selected" onclick="selectAttack('goo', this)" aria-pressed="true"><span class="attack-icon slime-icon" aria-hidden="true"></span>SLIME<small>GOO</small></button>
       <button class="btn pp" onclick="selectAttack('ice', this)" aria-pressed="false"><span class="attack-icon" aria-hidden="true">❄</span>FREEZE<small>ICE</small></button>
       <button class="btn pp" onclick="selectAttack('bomb', this)" aria-pressed="false"><span class="attack-icon" aria-hidden="true">💣</span>BOMBS<small>BOOM!</small></button>
+      <button class="btn pp" onclick="selectAttack('bites', this)" aria-pressed="false"><span class="attack-icon" aria-hidden="true">🦷</span>BITES<small>LETTER MUNCHER</small></button>
     </div>
     <p class="mobile-kicker" id="targetLabel">CHOOSE A TARGET</p>
     <div id="targetsList" class="targets-grid"></div>
@@ -77,6 +90,8 @@
   <!-- 5. Otázka -->
   <div class="screen" id="screen-question">
     <h2 id="qText">Question...</h2>
+    <p class="bites-notice" id="bitesNotice" role="status" hidden>LETTER MUNCHER! LETTERS RETURN SOON.</p>
+    <button class="btn boost-btn" id="boostBtn" type="button" onclick="toggleBoost()" aria-pressed="false" hidden>DOUBLE OR NOTHING?</button>
     <div id="optionsList" class="mobile-options"></div>
   </div>
 
@@ -85,6 +100,12 @@
     <h1 style="font-size:3rem;">👑</h1>
     <div id="winnerAvatar" class="mobile-winner-avatar"></div>
     <h2 id="winnerText">Game over!</h2>
+  </div>
+
+  <div class="screen" id="screen-awards">
+    <h2>END-OF-GAME AWARDS</h2>
+    <div class="mobile-awards" id="mobileAwards"></div>
+    <p class="screen-subtitle">Thanks for playing!</p>
   </div>
 
   <!-- Power Play: Sliz (Canvas na zotretie prstom) -->
@@ -102,7 +123,10 @@
   <p class="phase-status" id="gamePhaseStatus" role="status" aria-live="polite"></p>
   <p class="status" id="gameStatus" role="status"></p>
 
+  <div class="pause-overlay" id="pauseOverlay" role="status" hidden>PAUSED<small>Waiting for the host…</small></div>
+
   <script src="characters.js"></script>
+  <script src="sfx.js"></script>
   <script src="hra.js"></script>
 </body>
 </html>

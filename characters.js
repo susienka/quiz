@@ -29,6 +29,10 @@ function characterImage(avatar) {
 function characterColor(avatar) {
   return CHARACTERS[avatar]?.color || "#83cfff";
 }
+function awardsMarkup(awards) {
+  return awards.map(award => `<article class="award-card"><h3>${escapeHTML(award.title)}</h3><div class="award-winners">${award.winners.map(player =>
+    `<span class="award-player">${characterImage(player.avatar)}<span>${escapeHTML(player.name)}</span></span>`).join("")}</div><p>${escapeHTML(award.result)}</p></article>`).join("");
+}
 const characterGrid = document.getElementById("characterGrid");
 const avatarSelect = document.getElementById("avatarInput");
 if (characterGrid && avatarSelect) {
