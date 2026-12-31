@@ -135,6 +135,12 @@ function markQuestionUsed(id) {
   try { localStorage.setItem(USED_KEY, JSON.stringify([...playedIds])); }
   catch (error) { editorNotice(`Could not save used-question markers: ${error.message}`); }
 }
+function unmarkQuestionUsed(id) {
+  if (!playedIds.delete(id)) return;
+  try { localStorage.setItem(USED_KEY, JSON.stringify([...playedIds])); }
+  catch (error) { editorNotice(`Could not save used-question markers: ${error.message}`); }
+  document.dispatchEvent(new Event("question-bank-changed"));
+}
 function editorEscape(value) {
   return String(value).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 }
