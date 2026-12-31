@@ -22,11 +22,17 @@
   <div class="screen active" id="screen-join">
     <div class="mobile-logo">KNOWLEDGE <em>SHOW</em><small>YOUR GAME. YOUR GLORY.</small></div>
     <h1>JOIN THE SHOW!</h1>
-    <input id="roomInput" placeholder="4-digit room code" inputmode="numeric" maxlength="4" aria-label="4-digit room code" />
-    <input id="nameInput" placeholder="Your name" maxlength="16" aria-label="Your name" />
+    <div class="join-fields">
+      <label class="room-code-field">ROOM CODE
+        <input id="roomInput" placeholder="4-digit room code" inputmode="numeric" maxlength="4" aria-label="4-digit room code" autocomplete="off" />
+      </label>
+      <label class="nickname-field">ENTER YOUR NICKNAME
+        <input id="nameInput" placeholder="Your name" maxlength="16" aria-label="Your name" autocomplete="nickname" />
+      </label>
+    </div>
     <h2 class="mobile-kicker">CHOOSE YOUR CHARACTER</h2>
     <div id="characterGrid" class="character-grid"></div>
-    <select id="avatarInput" aria-label="Choose your character">
+    <select id="avatarInput" class="visually-hidden" aria-label="Choose your character">
       <option value="🦊">Frankie the Hot Dog</option><option value="🐼">Cosmo the Astronaut</option>
       <option value="🦁">Roxie the Goth</option><option value="🐸">Disco Dave</option>
       <option value="🐙">Doc Fizz</option><option value="🦄">Spike the Cactus</option>
@@ -50,26 +56,28 @@
 
   <!-- 3. Výber dverí -->
   <div class="screen" id="screen-doors">
-    <h2>PICK A DOOR!</h2><p class="screen-subtitle">Your vote decides the category</p>
+    <h2>VOTE FOR THE NEXT DOOR!</h2><p class="screen-subtitle">Your vote decides the category</p>
     <div id="doorsList" class="mobile-doors"></div>
+    <p class="vote-feedback" id="doorVoteFeedback" role="status"></p>
   </div>
 
   <!-- 4. Power Play -->
   <div class="screen" id="screen-powerplay">
-    <h2 class="power-heading">⚡ POWER PLAY!</h2><p class="screen-subtitle">Choose an attack and a target</p>
+    <h2 class="power-heading">SEND POWER PLAY ATTACK!</h2><p class="screen-subtitle">Choose an attack and a target</p>
     <div class="pp-grid">
-      <button class="btn pp selected" onclick="selectAttack('goo', this)"><span>🟢</span>SLIME<small>GOO</small></button>
-      <button class="btn pp" onclick="selectAttack('ice', this)"><span>🧊</span>FREEZE<small>ICE</small></button>
-      <button class="btn pp" onclick="selectAttack('bomb', this)"><span>💣</span>BOMBS<small>BOOM!</small></button>
+      <button class="btn pp selected" onclick="selectAttack('goo', this)" aria-pressed="true"><span class="attack-icon slime-icon" aria-hidden="true"></span>SLIME<small>GOO</small></button>
+      <button class="btn pp" onclick="selectAttack('ice', this)" aria-pressed="false"><span class="attack-icon" aria-hidden="true">❄</span>FREEZE<small>ICE</small></button>
+      <button class="btn pp" onclick="selectAttack('bomb', this)" aria-pressed="false"><span class="attack-icon" aria-hidden="true">💣</span>BOMBS<small>BOOM!</small></button>
     </div>
-    <p class="mobile-kicker">CHOOSE A TARGET</p>
+    <p class="mobile-kicker" id="targetLabel">CHOOSE A TARGET</p>
     <div id="targetsList" class="targets-grid"></div>
+    <button class="btn launch-attack" id="launchAttackBtn" type="button" onclick="launchAttack()" disabled>CHOOSE A TARGET</button>
   </div>
 
   <!-- 5. Otázka -->
   <div class="screen" id="screen-question">
-    <h2 id="qText" style="font-size:1.25rem; margin-bottom:8px;">Question...</h2>
-    <div id="optionsList" style="display:flex; flex-direction:column; gap:12px;"></div>
+    <h2 id="qText">Question...</h2>
+    <div id="optionsList" class="mobile-options"></div>
   </div>
 
   <!-- 6. Víťaz -->
@@ -80,10 +88,10 @@
   </div>
 
   <!-- Power Play: Sliz (Canvas na zotretie prstom) -->
-  <canvas id="gooCanvas"></canvas>
+  <canvas id="gooCanvas" role="img" aria-label="Wipe away the slime to uncover the answers"></canvas>
 
   <!-- Power Play: Ľad (treba opakovane ťukať) -->
-  <div class="effect-overlay" id="iceOverlay" onclick="tapIce()">
+  <div class="effect-overlay" id="iceOverlay" role="button" tabindex="0" onclick="tapIce()" onkeydown="if(event.key === 'Enter' || event.key === ' ') { event.preventDefault(); tapIce(); }">
     <div style="font-size:4.5rem;">🧊</div>
     <h2 style="font-size:2rem; color:#05334d;">FROZEN!</h2>
     <p style="font-size:1.3rem; font-weight:800;">Tap to crack the ice! (<span id="iceTaps">5</span>)</p>

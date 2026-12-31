@@ -11,6 +11,7 @@ let pending = null;
 let joinInterval = null;
 let joinTimeout = null;
 let selectedAttack = "goo";
+let selectedTargetId = "";
 let iceRemaining = 0;
 let effectQueue = [];
 let challengeAnswers = [];
@@ -102,6 +103,7 @@ function receiveState(data) {
   if (current && data.phaseId === current.phaseId && Number.isFinite(data.hostTime) &&
       Number.isFinite(current.hostTime) && data.hostTime < current.hostTime) return;
   if (current && data.phaseId === current.phaseId && current.closed && !data.closed) return;
+  if (current && data.phaseId === current.phaseId && current.phase === "powerplay" && current.attacked && !data.attacked) return;
   const changed = !current || data.phaseId !== current.phaseId;
   current = data;
   if (Number.isFinite(data.hostTime)) hostClockOffset = data.hostTime - Date.now();
@@ -112,6 +114,7 @@ function receiveState(data) {
       (["answer", "challenge"].includes(pending.type) && data.answered))) pending = null;
   if (!changed) {
     if (data.phase === "doors") renderDoorStats(data);
+    if (data.phase === "powerplay") updatePowerControls();
     if (data.closed) lockPhaseInputs();
     renderPhaseStatus();
     return;
@@ -126,9 +129,10 @@ function receiveState(data) {
     showScreen("screen-doors");
     renderDoorStats(data);
   } else if (data.phase === "powerplay") {
-    el("targetsList").innerHTML = data.players.filter(p => p.id !== playerId).map(p =>
-      `<button class="btn" ${data.attacked || data.closed ? "disabled" : ""} onclick="sendAttack('${escapeHTML(p.id)}', this)">${characterImage(p.avatar)} ${escapeHTML(p.name)}</button>`).join("");
-    document.querySelectorAll(".btn.pp").forEach(button => { button.disabled = Boolean(data.closed); });
+    selectedTargetId = "";
+    el("targetsList").innerHTML = data.players.filter(p => p.id !== playerId).map((p, i) =>
+      `<button class="btn target-card" type="button" aria-pressed="false" onclick="selectTarget(${i})">${characterImage(p.avatar)} <span>${escapeHTML(p.name)}</span></button>`).join("");
+    updatePowerControls();
     showScreen("screen-powerplay");
   } else if (data.phase === "question_reading" || data.phase === "pyramid_reading") {
     el("qText").textContent = data.q;
@@ -137,7 +141,7 @@ function receiveState(data) {
   } else if (data.phase === "question" || data.phase === "pyramid") {
     el("qText").textContent = data.q;
     el("optionsList").innerHTML = data.options.map((opt, i) =>
-      `<button class="btn opt" ${data.answered || data.closed ? "disabled" : ""} onclick="submitAnswer(${i}, this)">${"ABCD"[i]}: ${escapeHTML(opt)}</button>`).join("");
+      `<button class="btn opt" ${data.answered || data.closed ? "disabled" : ""} onclick="submitAnswer(${i}, this)"><span class="mobile-option-letter">${"ABCD"[i]}</span><span>${escapeHTML(opt)}</span></button>`).join("");
     showScreen("screen-question");
     if (!data.answered && !data.closed) {
       effectQueue = [...data.attacks];
@@ -146,7 +150,7 @@ function receiveState(data) {
   } else if (data.phase === "reveal" || data.phase === "pyramid_reveal") {
     el("qText").textContent = data.q;
     el("optionsList").innerHTML = data.options.map((opt, i) =>
-      `<button class="btn opt${i === data.correct ? " answer-correct" : i === data.selected ? " answer-wrong" : ""}" disabled>${"ABCD"[i]}: ${escapeHTML(opt)}${i === data.correct ? " ✓" : ""}</button>`).join("");
+      `<button class="btn opt${i === data.correct ? " answer-correct" : i === data.selected ? " answer-wrong" : ""}" disabled><span class="mobile-option-letter">${"ABCD"[i]}</span><span>${escapeHTML(opt)}${i === data.correct ? " ✓" : ""}</span></button>`).join("");
     showScreen("screen-question");
   } else if (data.phase === "challenge") {
     challengeAnswers = Array(data.challenge.prompts.length).fill(null);
@@ -182,11 +186,14 @@ function receiveState(data) {
       button.classList.toggle("preview", data.phase === "doors" && data.closed && data.openingDoor === i);
       if (data.closed) button.disabled = true;
     });
+    el("doorVoteFeedback").textContent = data.phase === "opening" ? "THE DOOR IS OPENING!" :
+      data.closed ? "VOTING CLOSED – WAITING FOR HOST" :
+        Number.isInteger(data.vote) && data.doors[data.vote] ? `VOTED: ${data.doors[data.vote].name.toUpperCase()} ✓ · YOU CAN CHANGE YOUR VOTE` : "PICK YOUR FAVORITE DOOR";
   }
 }
 function lockPhaseInputs() {
   clearEffects();
-  document.querySelectorAll("#doorsList button, #targetsList button, .btn.pp, #optionsList button, #challengeOptions button")
+  document.querySelectorAll("#doorsList button, #targetsList button, #launchAttackBtn, .btn.pp, #optionsList button, #challengeOptions button")
     .forEach(button => { button.disabled = true; });
 }
 function renderPhaseStatus() {
@@ -215,17 +222,50 @@ setInterval(renderPhaseStatus, 250);
 function voteDoor(index, btn) {
   document.querySelectorAll("#doorsList .btn").forEach(b => b.classList.remove("selected"));
   btn.classList.add("selected");
+  el("doorVoteFeedback").textContent = "SENDING YOUR VOTE…";
   action("vote", index);
 }
 function selectAttack(type, btn) {
+  if (!current || current.phase !== "powerplay" || current.closed || current.attacked || pending?.type === "attack") return;
   selectedAttack = type;
-  document.querySelectorAll(".btn.pp").forEach(b => b.classList.remove("selected"));
+  document.querySelectorAll(".btn.pp").forEach(b => { b.classList.remove("selected"); b.setAttribute("aria-pressed", "false"); });
   btn.classList.add("selected");
+  btn.setAttribute("aria-pressed", "true");
 }
-function sendAttack(targetId, btn) {
-  document.querySelectorAll("#targetsList .btn").forEach(b => { b.disabled = true; });
-  btn.textContent = "Sending… ✅";
+function selectTarget(index) {
+  if (!current || current.phase !== "powerplay" || current.closed || current.attacked || pending?.type === "attack") return;
+  const target = current.players.filter(p => p.id !== playerId)[index];
+  if (!target) return;
+  selectedTargetId = target.id;
+  updatePowerControls();
+}
+function updatePowerControls() {
+  if (!current || current.phase !== "powerplay") return;
+  const targets = current.players.filter(p => p.id !== playerId);
+  const target = targets.find(p => p.id === selectedTargetId);
+  const sending = pending?.type === "attack";
+  const locked = Boolean(current.closed || current.attacked || sending);
+  el("targetLabel").textContent = target ? `TARGET: ${target.name.toUpperCase()}` : "CHOOSE A TARGET";
+  document.querySelectorAll("#targetsList .target-card").forEach((button, i) => {
+    const selected = targets[i]?.id === selectedTargetId;
+    button.classList.toggle("selected", selected);
+    button.setAttribute("aria-pressed", String(selected));
+    button.disabled = locked;
+  });
+  document.querySelectorAll(".btn.pp").forEach(button => { button.disabled = locked; });
+  const launch = el("launchAttackBtn");
+  launch.disabled = locked || !target;
+  launch.textContent = current.attacked ? "ATTACK SENT ✓" : sending ? "SENDING ATTACK…" :
+    current.closed ? "POWER PLAY CLOSED" : target ? `LAUNCH ATTACK ON ${target.name.toUpperCase()}!` : "CHOOSE A TARGET";
+}
+function launchAttack() {
+  if (!current || current.phase !== "powerplay" || current.closed || current.attacked || pending?.type === "attack" ||
+      !current.players.some(p => p.id === selectedTargetId && p.id !== playerId)) return;
+  sendAttack(selectedTargetId);
+}
+function sendAttack(targetId) {
   action("attack", selectedAttack, { targetId });
+  updatePowerControls();
 }
 function submitAnswer(index, btn) {
   document.querySelectorAll("#optionsList .btn").forEach(b => { b.disabled = true; });
@@ -327,16 +367,45 @@ function activateGoo() {
   canvas.style.display = "block";
   const ctx = canvas.getContext("2d", { willReadFrequently: true });
   ctx.globalCompositeOperation = "source-over";
-  const slime = ctx.createLinearGradient(0, 0, canvas.width, canvas.height);
-  slime.addColorStop(0, "rgba(180, 255, 66, 0.98)");
-  slime.addColorStop(0.45, "rgba(61, 235, 32, 0.98)");
-  slime.addColorStop(1, "rgba(10, 151, 54, 0.98)");
-  ctx.fillStyle = slime;
+  ctx.fillStyle = "rgba(8, 60, 35, 0.58)";
   ctx.fillRect(0, 0, canvas.width, canvas.height);
+  const slime = ctx.createLinearGradient(0, 0, canvas.width, canvas.height);
+  slime.addColorStop(0, "#d0ff64");
+  slime.addColorStop(0.45, "#69ec2b");
+  slime.addColorStop(1, "#079d36");
+  ctx.fillStyle = slime;
+  ctx.shadowColor = "#b6ff42";
+  ctx.shadowBlur = 20;
+  ctx.save();
+  ctx.scale(canvas.width, canvas.height);
+  ctx.beginPath();
+  ctx.moveTo(.13, .45);
+  ctx.bezierCurveTo(.04, .42, .12, .38, .22, .39);
+  ctx.bezierCurveTo(.30, .40, .25, .31, .34, .34);
+  ctx.bezierCurveTo(.40, .36, .44, .39, .50, .38);
+  ctx.bezierCurveTo(.58, .36, .60, .32, .66, .35);
+  ctx.bezierCurveTo(.71, .38, .74, .40, .84, .37);
+  ctx.bezierCurveTo(.95, .34, .96, .40, .87, .43);
+  ctx.bezierCurveTo(.82, .45, .90, .50, .83, .52);
+  ctx.bezierCurveTo(.77, .54, .71, .51, .67, .54);
+  ctx.bezierCurveTo(.63, .57, .67, .68, .61, .68);
+  ctx.bezierCurveTo(.55, .68, .60, .54, .53, .53);
+  ctx.bezierCurveTo(.46, .52, .43, .57, .38, .55);
+  ctx.bezierCurveTo(.33, .53, .34, .58, .29, .57);
+  ctx.bezierCurveTo(.23, .56, .26, .51, .18, .52);
+  ctx.bezierCurveTo(.10, .53, .08, .49, .13, .45);
+  ctx.closePath();
+  ctx.fill();
+  ctx.restore();
+  ctx.shadowBlur = 0;
+  ctx.fillStyle = "rgba(255,255,255,.32)";
+  ctx.beginPath();
+  ctx.ellipse(canvas.width * .37, canvas.height * .39, canvas.width * .12, canvas.height * .018, -.15, 0, Math.PI * 2);
+  ctx.fill();
   ctx.fillStyle = "#073b18";
-  ctx.font = "bold 22px sans-serif";
+  ctx.font = `bold ${Math.max(14, Math.min(24, canvas.width / 18))}px sans-serif`;
   ctx.textAlign = "center";
-  ctx.fillText("WIPE AWAY THE SLIME!", canvas.width / 2, canvas.height / 2);
+  ctx.fillText("WIPE SLIME TO SEE ANSWERS!", canvas.width / 2, canvas.height / 2);
   ctx.globalCompositeOperation = "destination-out";
   let down = false;
   let last = null;
