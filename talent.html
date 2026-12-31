@@ -1,0 +1,347 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Goverbach Got Talent</title>
+  <style>
+    :root {
+      --bg-deep: #040818;
+      --bg-mid: #0a173d;
+      --agt-blue: #0e4da4;
+      --agt-blue-bright: #2b8cff;
+      --agt-red: #d91e36;
+      --agt-red-bright: #ff3b5c;
+      --agt-gold: #ffd447;
+      --agt-gold-deep: #c98600;
+      --text: #ffffff;
+      --muted: rgba(255, 255, 255, 0.78);
+      --glass: rgba(6, 12, 30, 0.62);
+      --border: rgba(255, 255, 255, 0.22);
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: var(--bg-deep);
+      color: var(--text);
+      font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    }
+
+    /* Broadcast stage backdrop */
+    .stage-bg {
+      position: fixed;
+      inset: 0;
+      z-index: 0;
+      background:
+        radial-gradient(circle at 50% 48%, rgba(43, 140, 255, 0.28), transparent 44%),
+        radial-gradient(circle at 18% 25%, rgba(217, 30, 54, 0.22), transparent 46%),
+        radial-gradient(circle at 82% 28%, rgba(255, 212, 71, 0.18), transparent 48%),
+        linear-gradient(180deg, #030612 0%, var(--bg-mid) 52%, #030611 100%);
+    }
+
+    /* Sweeping TV spotlights */
+    .spotlights {
+      position: fixed;
+      inset: -25%;
+      z-index: 1;
+      pointer-events: none;
+      opacity: 0.65;
+      background:
+        conic-gradient(from 162deg at 18% 0%, transparent 0deg, rgba(43, 140, 255, 0.24) 14deg, transparent 30deg),
+        conic-gradient(from 180deg at 50% 0%, transparent 0deg, rgba(255, 255, 255, 0.16) 12deg, transparent 28deg),
+        conic-gradient(from 198deg at 82% 0%, transparent 0deg, rgba(255, 59, 92, 0.22) 14deg, transparent 30deg);
+      transform-origin: 50% 0%;
+      animation: beamSweep 9s ease-in-out infinite alternate;
+    }
+
+    @keyframes beamSweep {
+      0% { transform: rotate(-6deg) scale(1.02); }
+      100% { transform: rotate(6deg) scale(1.08); }
+    }
+
+    /* Giant AGT-style emblem in the background */
+    .bg-emblem {
+      position: fixed;
+      inset: 0;
+      z-index: 2;
+      display: grid;
+      place-items: center;
+      pointer-events: none;
+      filter: drop-shadow(0 0 65px rgba(43, 140, 255, 0.35)) drop-shadow(0 0 35px rgba(255, 212, 71, 0.22));
+      animation: emblemPulse 5.5s ease-in-out infinite;
+    }
+
+    .bg-emblem svg {
+      width: min(86vw, 880px);
+      height: auto;
+      opacity: 0.34;
+    }
+
+    @keyframes emblemPulse {
+      0%, 100% { transform: scale(1); }
+      50% { transform: scale(1.03); }
+    }
+
+    .vignette {
+      position: fixed;
+      inset: 0;
+      z-index: 3;
+      pointer-events: none;
+      background: radial-gradient(circle at center, transparent 30%, rgba(2, 4, 12, 0.8) 100%);
+    }
+
+    /* HUD */
+    .hud {
+      position: relative;
+      z-index: 4;
+      width: 100%;
+      height: 100%;
+      display: grid;
+      grid-template-rows: auto 1fr auto;
+      padding: 26px 36px;
+    }
+
+    .top-bar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      padding: 9px 16px;
+      border-radius: 999px;
+      background: var(--glass);
+      border: 1px solid var(--border);
+      backdrop-filter: blur(12px);
+      font-size: 0.84rem;
+      font-weight: 800;
+      letter-spacing: 0.16em;
+      text-transform: uppercase;
+      color: var(--agt-gold);
+    }
+
+    .dot {
+      width: 9px;
+      height: 9px;
+      border-radius: 50%;
+      background: var(--agt-red-bright);
+      box-shadow: 0 0 12px var(--agt-red-bright);
+    }
+
+    .controls {
+      display: flex;
+      gap: 10px;
+      opacity: 0.4;
+      transition: opacity 0.2s ease;
+    }
+
+    .hud:hover .controls {
+      opacity: 1;
+    }
+
+    button {
+      cursor: pointer;
+      border: 1px solid var(--border);
+      background: var(--glass);
+      color: var(--text);
+      backdrop-filter: blur(12px);
+      padding: 9px 14px;
+      border-radius: 12px;
+      font-size: 0.86rem;
+      font-weight: 700;
+    }
+
+    button:hover {
+      background: rgba(255, 255, 255, 0.16);
+    }
+
+    /* Center AGT-style lockup */
+    .center {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+      user-select: none;
+    }
+
+    .city-line {
+      font-size: clamp(1.3rem, 3.2vw, 2.6rem);
+      font-weight: 900;
+      letter-spacing: 0.24em;
+      text-transform: uppercase;
+      color: #ffffff;
+      text-shadow: 0 4px 24px rgba(0, 0, 0, 0.8);
+      margin-bottom: 4px;
+    }
+
+    .got-line {
+      display: inline-flex;
+      align-items: center;
+      gap: clamp(10px, 2vw, 26px);
+      font-size: clamp(3rem, 8.5vw, 7.2rem);
+      font-weight: 950;
+      font-style: italic;
+      line-height: 0.96;
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+      background: linear-gradient(180deg, #ffffff 0%, #fff0a8 45%, var(--agt-gold) 78%, var(--agt-gold-deep) 100%);
+      -webkit-background-clip: text;
+      background-clip: text;
+      color: transparent;
+      filter: drop-shadow(0 8px 26px rgba(0, 0, 0, 0.75));
+    }
+
+    .star-divider {
+      width: clamp(34px, 5vw, 68px);
+      height: clamp(34px, 5vw, 68px);
+      flex: none;
+      filter: drop-shadow(0 0 18px rgba(255, 212, 71, 0.75));
+    }
+
+    .ribbon {
+      margin-top: 18px;
+      padding: 8px 28px;
+      border-radius: 6px;
+      background: linear-gradient(90deg, var(--agt-red) 0%, #9f1239 50%, var(--agt-red) 100%);
+      border: 1px solid rgba(255, 212, 71, 0.65);
+      box-shadow: 0 10px 30px rgba(0, 0, 0, 0.55);
+      font-size: clamp(0.8rem, 1.4vw, 1.05rem);
+      font-weight: 800;
+      letter-spacing: 0.28em;
+      text-transform: uppercase;
+      color: #fffbeb;
+    }
+
+    .bottom-bar {
+      display: flex;
+      justify-content: space-between;
+      font-size: 0.88rem;
+      color: var(--muted);
+    }
+  </style>
+</head>
+<body>
+  <div class="stage-bg"></div>
+  <div class="spotlights"></div>
+
+  <!-- AGT-inspired circular emblem watermark -->
+  <div class="bg-emblem" aria-hidden="true">
+    <svg viewBox="0 0 900 900" fill="none" xmlns="http://www.w3.org/2000/svg">
+      <defs>
+        <linearGradient id="ringGold" x1="0" y1="0" x2="900" y2="900" gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stop-color="#fff3b0" />
+          <stop offset="50%" stop-color="#ffd447" />
+          <stop offset="100%" stop-color="#b87300" />
+        </linearGradient>
+        <radialGradient id="blueCore" cx="50%" cy="45%" r="55%">
+          <stop offset="0%" stop-color="#2b8cff" />
+          <stop offset="65%" stop-color="#0e4da4" />
+          <stop offset="100%" stop-color="#061d4a" />
+        </radialGradient>
+      </defs>
+
+      <!-- Outer gold & red broadcast rings -->
+      <circle cx="450" cy="450" r="415" stroke="url(#ringGold)" stroke-width="18" />
+      <circle cx="450" cy="450" r="392" stroke="#d91e36" stroke-width="14" />
+      <circle cx="450" cy="450" r="370" fill="url(#blueCore)" stroke="#ffffff" stroke-width="6" />
+
+      <!-- Starburst rays -->
+      <g stroke="rgba(255,255,255,0.22)" stroke-width="3">
+        <line x1="450" y1="80" x2="450" y2="820" />
+        <line x1="80" y1="450" x2="820" y2="450" />
+        <line x1="188" y1="188" x2="712" y2="712" />
+        <line x1="712" y1="188" x2="188" y2="712" />
+      </g>
+
+      <!-- Center star -->
+      <path
+        d="M450 185 L516 332 L676 348 L554 454 L591 611 L450 527 L309 611 L346 454 L224 348 L384 332 Z"
+        fill="url(#ringGold)"
+        stroke="#ffffff"
+        stroke-width="8"
+        stroke-linejoin="round"
+      />
+
+      <!-- Curved-feel banner bar -->
+      <rect x="115" y="392" width="670" height="118" rx="18" fill="#071330" stroke="url(#ringGold)" stroke-width="8" />
+    </svg>
+  </div>
+
+  <div class="vignette"></div>
+
+  <main class="hud">
+    <header class="top-bar">
+      <div class="badge"><span class="dot"></span> LIVE BROADCAST</div>
+      <div class="controls">
+        <button id="toggleEmblemBtn" type="button">Toggle Emblem</button>
+        <button id="fsBtn" type="button">Fullscreen</button>
+      </div>
+    </header>
+
+    <section class="center">
+      <div class="city-line">Goverbach</div>
+      <div class="got-line">
+        <span>GOT</span>
+        <svg class="star-divider" viewBox="0 0 100 100" aria-hidden="true">
+          <defs>
+            <linearGradient id="miniStar" x1="0" y1="0" x2="0" y2="100" gradientUnits="userSpaceOnUse">
+              <stop offset="0%" stop-color="#ffffff" />
+              <stop offset="50%" stop-color="#ffd447" />
+              <stop offset="100%" stop-color="#d97706" />
+            </linearGradient>
+          </defs>
+          <path
+            d="M50 5 L63 35 L95 38 L70 59 L78 91 L50 74 L22 91 L30 59 L5 38 L37 35 Z"
+            fill="url(#miniStar)"
+            stroke="#ffffff"
+            stroke-width="3"
+          />
+        </svg>
+        <span>TALENT</span>
+      </div>
+      <div class="ribbon">Auditions &amp; Live Stage</div>
+    </section>
+
+    <footer class="bottom-bar">
+      <span>Goverbach Got Talent</span>
+      <span id="clock">--:--:--</span>
+    </footer>
+  </main>
+
+  <script>
+    const emblem = document.querySelector(".bg-emblem");
+    document.getElementById("toggleEmblemBtn").addEventListener("click", () => {
+      const hidden = emblem.style.display === "none";
+      emblem.style.display = hidden ? "grid" : "none";
+    });
+
+    document.getElementById("fsBtn").addEventListener("click", () => {
+      if (!document.fullscreenElement) document.documentElement.requestFullscreen?.();
+      else document.exitFullscreen?.();
+    });
+
+    const clockEl = document.getElementById("clock");
+    function tick() {
+      clockEl.textContent = new Date().toLocaleTimeString([], {
+        hour: "2-digit",
+        minute: "2-digit",
+        second: "2-digit"
+      });
+    }
+    tick();
+    setInterval(tick, 1000);
+  </script>
+</body>
+</html>
