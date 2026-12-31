@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>New Year Flip Countdown — Live</title>
+  <title>New Year Flip Countdown — Live Cities</title>
   <style>
     :root {
       --bg: #070913;
@@ -72,6 +72,15 @@
       background:
         linear-gradient(to bottom, rgba(5, 7, 15, 0.55) 0%, rgba(5, 7, 15, 0.22) 45%, rgba(5, 7, 15, 0.72) 100%),
         radial-gradient(circle at center, transparent 35%, rgba(3, 5, 12, 0.65) 100%);
+      pointer-events: none;
+    }
+
+    #fireworks {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      z-index: 2;
       pointer-events: none;
     }
 
@@ -165,7 +174,7 @@
       text-shadow: 0 2px 24px rgba(0, 0, 0, 0.75);
     }
 
-    /* === SPLIT-FLAP CLOCK === */
+    /* === FLIP CLOCK (BUG-FREE) === */
     .countdown {
       display: flex;
       flex-wrap: wrap;
@@ -215,25 +224,23 @@
       overflow: hidden;
       border: 1px solid rgba(255, 255, 255, 0.14);
       backface-visibility: hidden;
-      -webkit-backface-visibility: hidden;
     }
 
     .half.top {
       top: 0;
       border-radius: 16px 16px 0 0;
-      border-bottom: 0;
-      background: linear-gradient(180deg, #27314f, #141a2c);
+      background: linear-gradient(180deg, #252f4d, #131a2b);
       transform-origin: bottom;
     }
 
     .half.bottom {
       bottom: 0;
       border-radius: 0 0 16px 16px;
-      border-top: 0;
-      background: linear-gradient(180deg, #0f1424, #1b2540);
+      background: linear-gradient(180deg, #0d121f, #1a233b);
       transform-origin: top;
     }
 
+    /* each half shows its own half of a full-height digit */
     .half span {
       position: absolute;
       left: 0;
@@ -249,21 +256,22 @@
       color: #f8fafc;
     }
 
-    .half.top span { top: 0; }
-    .half.bottom span { bottom: 0; }
+    .half.top span { top: -1px; }
+    .half.bottom span { bottom: -1px; }
 
-    .flap { z-index: 3; visibility: hidden; }
-
-    .flip-card.flipping .flap { visibility: visible; }
-    .flip-card.flipping .flap.top { animation: flap-top 0.3s ease-in forwards; }
-    .flip-card.flipping .flap.bottom { animation: flap-bottom 0.3s 0.3s cubic-bezier(0.3, 1.5, 0.6, 1) both; }
-
-    @keyframes flap-top {
-      from { transform: rotateX(0deg); filter: brightness(1); }
-      to { transform: rotateX(-90deg); filter: brightness(0.45); }
+    .flap { z-index: 3; display: none; }
+    .flipping .flap { display: block; }
+    .flipping .flap.top { animation: flip-top 0.3s ease-in forwards; }
+    .flipping .flap.bottom {
+      transform: rotateX(90deg);
+      animation: flip-bottom 0.3s 0.3s ease-out forwards;
     }
 
-    @keyframes flap-bottom {
+    @keyframes flip-top {
+      to { transform: rotateX(-90deg); filter: brightness(0.5); }
+    }
+
+    @keyframes flip-bottom {
       from { transform: rotateX(90deg); filter: brightness(1.6); }
       to { transform: rotateX(0deg); filter: brightness(1); }
     }
@@ -283,25 +291,6 @@
       letter-spacing: 0.06em;
       color: var(--accent);
       text-shadow: 0 0 40px rgba(251, 191, 36, 0.55);
-      animation: new-year-in 1.2s cubic-bezier(0.2, 1.6, 0.4, 1) both, new-year-glow 1.4s 1.2s ease-in-out infinite alternate;
-    }
-
-    @keyframes new-year-in {
-      from { opacity: 0; transform: scale(0.2); }
-      to { opacity: 1; transform: scale(1); }
-    }
-
-    @keyframes new-year-glow {
-      to { transform: scale(1.07); text-shadow: 0 0 20px #fff, 0 0 60px #fbbf24, 0 0 110px #f43f5e; }
-    }
-
-    #fireworks {
-      position: fixed;
-      inset: 0;
-      width: 100%;
-      height: 100%;
-      z-index: 2;
-      pointer-events: none;
     }
 
     .bottom-bar {
@@ -324,9 +313,11 @@
     <header class="top-bar">
       <div class="city-pill">
         <span class="live-dot"></span>
-        <span>New Year Live</span>
+        <span id="cityName">Loading...</span>
       </div>
       <div class="controls">
+        <button id="prevBtn" type="button">← City</button>
+        <button id="nextBtn" type="button">Next City →</button>
         <button id="fsBtn" type="button">Fullscreen</button>
       </div>
     </header>
@@ -342,54 +333,71 @@
     </section>
 
     <footer class="bottom-bar">
-      <span></span>
+      <span id="rotationInfo">Next city when video ends</span>
       <span id="localClock">--:--:--</span>
     </footer>
   </main>
 
   <script>
-    // Live stream: paste the ID from a YouTube link (the part after "v=").
-    const VIDEO_ID = "4Hyk8g3f8SU";
+    const STREAMS = [
+      { city: "London 2026",   type: "youtube", id: "FuzyX3q1crY" },
+      { city: "Dubai 2026",    type: "youtube", id: "ALR2yzYL_C0" },
+      { city: "New York 2026", type: "youtube", id: "ZFuvytV-cuA" },
+      { city: "Tokyo 2027",    type: "youtube", id: "FNeXvIAsqoM" },
+      { city: "New Zealand 2027",    type: "youtube", id: "RpZD4Xo0kfs" },
+      { city: "Sydney 2026",    type: "youtube", id: "OJjrlMyB2fU" },
+      { city: "Paris 2026",    type: "youtube", id: "8dPLQqcVESY" }
+    ];
+
+    let currentIndex = 0;
+    let ytApiReady = false;
+    let ytPlayer = null;
+    let streamGeneration = 0;
 
     const streamWrap = document.getElementById("streamWrap");
+    const cityNameEl = document.getElementById("cityName");
+    const rotationInfoEl = document.getElementById("rotationInfo");
 
     function getTargetNewYear() {
       const now = new Date();
-      return new Date(now.getFullYear() + 1, 0, 1, 0, 0, 0, 0);
+      // ?test=10 rehearses midnight in 10 seconds
+      const test = Number(new URLSearchParams(location.search).get("test"));
+      if (test > 0) return new Date(now.getTime() + test * 1000);
+      // reloading on January 1st keeps the celebration going
+      const onNewYearsDay = now.getMonth() === 0 && now.getDate() === 1;
+      return new Date(now.getFullYear() + (onNewYearsDay ? 0 : 1), 0, 1, 0, 0, 0, 0);
     }
 
-    // Rehearsal: pozadie.html?test=10 counts down from 10 seconds instead of waiting for midnight.
-    const testSeconds = Number(new URLSearchParams(location.search).get("test"));
-    const targetDate = testSeconds > 0 ? new Date(Date.now() + testSeconds * 1000) : getTargetNewYear();
+    const targetDate = getTargetNewYear();
     document.getElementById("targetLabel").textContent =
-      `Countdown to ${testSeconds > 0 ? getTargetNewYear().getFullYear() : targetDate.getFullYear()}`;
+      `Countdown to ${targetDate.getFullYear() + (targetDate.getMonth() === 0 ? 0 : 1)}`;
 
     function createFlipCard(initial = "0") {
       const card = document.createElement("div");
       card.className = "flip-card";
       card.dataset.value = initial;
-      card.innerHTML = ["top next", "bottom current", "flap top", "flap bottom"]
-        .map((part) => `<div class="half ${part}"><span>${initial}</span></div>`).join("");
+      card.innerHTML = ["top", "bottom", "flap top", "flap bottom"]
+        .map((part) => `<div class="half ${part}"><span>${initial}</span></div>`)
+        .join("");
       return card;
     }
 
     function setFlipValue(containerId, valueStr) {
-      const container = document.getElementById(containerId);
-      while (container.children.length < valueStr.length) container.appendChild(createFlipCard("0"));
+      const cards = document.getElementById(containerId).querySelectorAll(".flip-card");
       valueStr.split("").forEach((digit, idx) => {
-        const card = container.children[idx];
+        const card = cards[idx];
+        if (!card || card.dataset.value === digit) return;
         const previous = card.dataset.value;
-        if (previous === digit) return;
         card.dataset.value = digit;
-        const [nextTop, currentBottom, flapTop, flapBottom] = card.querySelectorAll("span");
-        nextTop.textContent = flapBottom.textContent = digit;
-        currentBottom.textContent = flapTop.textContent = previous;
+        const [top, bottom, flapTop, flapBottom] = card.querySelectorAll("span");
         card.classList.remove("flipping");
+        top.textContent = flapBottom.textContent = digit;
+        bottom.textContent = flapTop.textContent = previous;
         void card.offsetWidth; // restarts the CSS animation
         card.classList.add("flipping");
         clearTimeout(card._flipTimer);
         card._flipTimer = setTimeout(() => {
-          currentBottom.textContent = flapTop.textContent = digit;
+          bottom.textContent = digit;
           card.classList.remove("flipping");
         }, 620);
       });
@@ -401,26 +409,223 @@
       el.appendChild(createFlipCard("0"));
     });
 
-    const iframe = document.createElement("iframe");
-    iframe.src =
-      `https://www.youtube-nocookie.com/embed/${VIDEO_ID}?autoplay=1&mute=1&controls=0&modestbranding=1&playsinline=1`;
-    iframe.allow = "autoplay; encrypted-media";
-    iframe.referrerPolicy = "strict-origin-when-cross-origin";
-    iframe.onload = () => iframe.classList.add("active");
-    streamWrap.appendChild(iframe);
+    function ensureYouTubeApi() {
+      if (window.YT && window.YT.Player) {
+        ytApiReady = true;
+        return;
+      }
+      if (document.getElementById("yt-iframe-api")) return;
+      const tag = document.createElement("script");
+      tag.id = "yt-iframe-api";
+      tag.src = "https://www.youtube.com/iframe_api";
+      document.head.appendChild(tag);
+    }
 
+    window.onYouTubeIframeAPIReady = function () {
+      ytApiReady = true;
+      renderStream(currentIndex);
+    };
+
+    function renderStream(index) {
+      const item = STREAMS[index % STREAMS.length];
+      const gen = ++streamGeneration;
+      cityNameEl.textContent = item.city;
+      rotationInfoEl.textContent = "Next city when video ends";
+
+      if (ytPlayer && typeof ytPlayer.destroy === "function") {
+        try { ytPlayer.destroy(); } catch (_) {}
+        ytPlayer = null;
+      }
+      streamWrap.innerHTML = "";
+
+      if (item.type === "youtube" && item.id) {
+        ensureYouTubeApi();
+        const hostDiv = document.createElement("div");
+        hostDiv.id = `yt-player-${gen}`;
+        streamWrap.appendChild(hostDiv);
+
+        if (ytApiReady && window.YT && window.YT.Player) {
+          ytPlayer = new window.YT.Player(hostDiv.id, {
+            videoId: item.id,
+            host: "https://www.youtube-nocookie.com",
+            playerVars: {
+              autoplay: 1,
+              mute: 1,
+              controls: 0,
+              modestbranding: 1,
+              playsinline: 1,
+              rel: 0,
+              iv_load_policy: 3
+            },
+            events: {
+              onReady: (ev) => {
+                if (gen !== streamGeneration) return;
+                ev.target.mute();
+                ev.target.playVideo();
+                const iframe = ev.target.getIframe?.();
+                if (iframe) iframe.classList.add("active");
+              },
+              onStateChange: (ev) => {
+                if (gen !== streamGeneration) return;
+                if (ev.data === window.YT.PlayerState.ENDED) {
+                  nextCity(1);
+                }
+              }
+            }
+          });
+        } else {
+          const iframe = document.createElement("iframe");
+          iframe.src =
+            `https://www.youtube-nocookie.com/embed/${encodeURIComponent(item.id)}` +
+            `?autoplay=1&mute=1&controls=0&modestbranding=1&playsinline=1`;
+          iframe.allow = "autoplay; encrypted-media";
+          iframe.referrerPolicy = "strict-origin-when-cross-origin";
+          iframe.onload = () => {
+            if (gen === streamGeneration) iframe.classList.add("active");
+          };
+          streamWrap.appendChild(iframe);
+        }
+      } else if (item.type === "video" && item.url) {
+        const video = document.createElement("video");
+        video.src = item.url;
+        video.autoplay = true;
+        video.muted = true;
+        video.playsInline = true;
+        video.oncanplay = () => {
+          if (gen === streamGeneration) video.classList.add("active");
+        };
+        video.onended = () => {
+          if (gen === streamGeneration) nextCity(1);
+        };
+        streamWrap.appendChild(video);
+      }
+    }
+
+    function nextCity(delta = 1) {
+      currentIndex = (currentIndex + delta + STREAMS.length) % STREAMS.length;
+      renderStream(currentIndex);
+    }
+
+    document.getElementById("prevBtn").addEventListener("click", () => nextCity(-1));
+    document.getElementById("nextBtn").addEventListener("click", () => nextCity(1));
     document.getElementById("fsBtn").addEventListener("click", () => {
       if (!document.fullscreenElement) document.documentElement.requestFullscreen?.();
       else document.exitFullscreen?.();
     });
+
+    let fireworksRunning = false;
+
+    function startFireworks() {
+      if (fireworksRunning) return;
+      fireworksRunning = true;
+
+      const canvas = document.getElementById("fireworks");
+      const ctx = canvas.getContext("2d");
+      const colors = ["#fbbf24", "#f43f5e", "#38bdf8", "#a855f7", "#4ade80", "#ffffff", "#fb923c"];
+      const rockets = [];
+      let sparks = [];
+      let nextLaunch = 0;
+
+      const resize = () => {
+        canvas.width = innerWidth;
+        canvas.height = innerHeight;
+      };
+      resize();
+      addEventListener("resize", resize);
+
+      const random = (min, max) => min + Math.random() * (max - min);
+      const pick = () => colors[Math.floor(Math.random() * colors.length)];
+
+      function launch() {
+        rockets.push({
+          x: random(0.08, 0.92) * canvas.width,
+          y: canvas.height,
+          targetY: random(0.1, 0.5) * canvas.height,
+          speed: canvas.height * random(0.012, 0.017),
+          color: pick()
+        });
+      }
+
+      function explode(rocket) {
+        const second = pick();
+        const power = Math.min(canvas.width, canvas.height) / 110;
+        for (let i = 0; i < 110; i++) {
+          const angle = random(0, Math.PI * 2);
+          const force = Math.sqrt(Math.random()) * power;
+          sparks.push({
+            x: rocket.x,
+            y: rocket.y,
+            vx: Math.cos(angle) * force,
+            vy: Math.sin(angle) * force,
+            life: 1,
+            fade: random(0.008, 0.018),
+            color: i % 3 ? rocket.color : second
+          });
+        }
+      }
+
+      function line(x, y, dx, dy, color) {
+        ctx.strokeStyle = color;
+        ctx.beginPath();
+        ctx.moveTo(x, y);
+        ctx.lineTo(x - dx, y - dy);
+        ctx.stroke();
+      }
+
+      // no end condition: the show runs until the page is closed
+      (function frame(time = 0) {
+        if (time >= nextLaunch) {
+          const volley = Math.random() < 0.25 ? 4 : 1;
+          for (let i = 0; i < volley; i++) launch();
+          nextLaunch = time + random(180, 500);
+        }
+
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+        ctx.globalCompositeOperation = "lighter";
+        ctx.lineWidth = 3;
+        ctx.lineCap = "round";
+
+        for (let i = rockets.length - 1; i >= 0; i--) {
+          const r = rockets[i];
+          r.y -= r.speed;
+          line(r.x, r.y, 0, -r.speed * 3, r.color);
+          if (r.y <= r.targetY) {
+            explode(r);
+            rockets.splice(i, 1);
+          }
+        }
+
+        sparks = sparks.filter((p) => {
+          p.vx *= 0.975;
+          p.vy = p.vy * 0.975 + 0.05;
+          p.x += p.vx;
+          p.y += p.vy;
+          p.life -= p.fade;
+          if (p.life <= 0) return false;
+          ctx.globalAlpha = p.life;
+          line(p.x, p.y, p.vx * 3, p.vy * 3, p.color);
+          return true;
+        });
+        ctx.globalAlpha = 1;
+
+        requestAnimationFrame(frame);
+      })();
+    }
 
     function updateCountdown() {
       const now = new Date();
       document.getElementById("localClock").textContent =
         now.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" });
 
-      const diff = Math.max(0, targetDate - now);
-      // Rounding up makes the clock reach 00:00:00 exactly at midnight.
+      const diff = targetDate - now;
+      if (diff <= 0) {
+        document.getElementById("countdown").style.display = "none";
+        document.getElementById("celebration").style.display = "block";
+        startFireworks();
+        return;
+      }
+
+      // ceil: 00:00:00 is reached exactly at midnight, not a second early
       const totalSec = Math.ceil(diff / 1000);
       const hours = Math.floor(totalSec / 3600);
       const minutes = Math.floor((totalSec % 3600) / 60);
@@ -429,144 +634,14 @@
       setFlipValue("hours", String(hours).padStart(2, "0"));
       setFlipValue("minutes", String(minutes).padStart(2, "0"));
       setFlipValue("seconds", String(seconds).padStart(2, "0"));
-
-      if (totalSec === 0) {
-        setTimeout(celebrate, 900); // let the last flap land
-        return;
-      }
-      // Tick on the target's second boundaries so the display cannot drift or skip.
-      setTimeout(updateCountdown, (diff % 1000 || 1000) + 15);
     }
 
-    function celebrate() {
-      document.getElementById("countdown").style.display = "none";
-      document.getElementById("targetLabel").textContent = "Welcome to the new year";
-      document.getElementById("celebration").textContent =
-        `HAPPY NEW YEAR ${testSeconds > 0 ? getTargetNewYear().getFullYear() : targetDate.getFullYear()}!`;
-      document.getElementById("celebration").style.display = "block";
-      startFireworks();
-      setInterval(() => {
-        document.getElementById("localClock").textContent =
-          new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" });
-      }, 1000);
-    }
-
-    function startFireworks() {
-      const canvas = document.getElementById("fireworks");
-      const ctx = canvas.getContext("2d");
-      const colors = ["#ffd166", "#ff4d6d", "#4cc9f0", "#80ffdb", "#c77dff", "#ff9e00", "#ffffff", "#7bff5c"];
-      const rockets = [];
-      const sparks = [];
-      const random = (min, max) => min + Math.random() * (max - min);
-      const pick = () => colors[Math.floor(Math.random() * colors.length)];
-      let width, height, last = performance.now(), nextLaunch = 0, nextFinale = 6000, elapsed = 0;
-
-      function resize() {
-        const ratio = Math.min(window.devicePixelRatio || 1, 1.5);
-        width = innerWidth;
-        height = innerHeight;
-        canvas.width = width * ratio;
-        canvas.height = height * ratio;
-        ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
-      }
-
-      function launch() {
-        const targetY = random(height * 0.08, height * 0.5);
-        rockets.push({
-          x: random(width * 0.08, width * 0.92), y: height, targetY,
-          vx: random(-1, 1), vy: -Math.sqrt(2 * 0.18 * (height - targetY)), color: pick()
-        });
-      }
-
-      function explode(x, y, color) {
-        if (sparks.length > 3500) return;
-        const ring = Math.random() < 0.25;
-        const second = Math.random() < 0.5 ? pick() : color;
-        const power = random(6, 11) * Math.max(0.7, Math.min(width, height) / 800);
-        for (let i = 0; i < 160; i++) {
-          const angle = (i / 160) * Math.PI * 2 + random(-0.05, 0.05);
-          const speed = ring ? power : power * Math.sqrt(Math.random());
-          sparks.push({
-            x, y, vx: Math.cos(angle) * speed, vy: Math.sin(angle) * speed,
-            life: 1, fade: random(0.008, 0.016), color: i % 2 ? color : second
-          });
-        }
-        const flash = ctx.createRadialGradient(x, y, 0, x, y, 150);
-        flash.addColorStop(0, `${color}99`);
-        flash.addColorStop(1, `${color}00`);
-        ctx.globalCompositeOperation = "lighter";
-        ctx.fillStyle = flash;
-        ctx.fillRect(x - 150, y - 150, 300, 300);
-      }
-
-      function line(x, y, vx, vy, color, size) {
-        ctx.strokeStyle = color;
-        ctx.lineWidth = size;
-        ctx.beginPath();
-        ctx.moveTo(x - vx * 1.8, y - vy * 1.8);
-        ctx.lineTo(x, y);
-        ctx.stroke();
-      }
-
-      function frame(now) {
-        const step = Math.min((now - last) / 16.67, 3);
-        elapsed += Math.min(now - last, 50);
-        last = now;
-
-        // Fading to transparent keeps the city stream visible behind the trails.
-        ctx.globalCompositeOperation = "destination-out";
-        ctx.globalAlpha = 1;
-        ctx.fillStyle = `rgba(0, 0, 0, ${Math.min(0.22 * step, 1)})`;
-        ctx.fillRect(0, 0, width, height);
-        ctx.globalCompositeOperation = "lighter";
-        ctx.lineCap = "round";
-
-        if (elapsed > nextLaunch) {
-          launch();
-          launch();
-          nextLaunch = elapsed + random(220, 480);
-        }
-        if (elapsed > nextFinale) {
-          for (let i = 0; i < 9; i++) launch();
-          nextFinale = elapsed + 9000;
-        }
-
-        for (let i = rockets.length - 1; i >= 0; i--) {
-          const r = rockets[i];
-          r.x += r.vx * step;
-          r.y += r.vy * step;
-          r.vy += 0.18 * step;
-          line(r.x, r.y, r.vx, r.vy, r.color, 4);
-          if (r.y <= r.targetY || r.vy >= 0) {
-            rockets.splice(i, 1);
-            explode(r.x, r.y, r.color);
-          }
-        }
-        for (let i = sparks.length - 1; i >= 0; i--) {
-          const s = sparks[i];
-          s.x += s.vx * step;
-          s.y += s.vy * step;
-          s.vx *= 0.975 ** step;
-          s.vy = s.vy * 0.975 ** step + 0.09 * step;
-          s.life -= s.fade * step;
-          if (s.life <= 0) {
-            sparks.splice(i, 1);
-            continue;
-          }
-          ctx.globalAlpha = s.life < 0.35 ? s.life * (Math.random() < 0.5 ? 2.8 : 0.6) : 1;
-          line(s.x, s.y, s.vx, s.vy, s.color, 2.6);
-        }
-        requestAnimationFrame(frame);
-      }
-
-      resize();
-      addEventListener("resize", resize);
-      for (let i = 0; i < 7; i++) explode(random(width * 0.1, width * 0.9), random(height * 0.1, height * 0.55), pick());
-      for (let i = 0; i < 10; i++) launch();
-      requestAnimationFrame(frame);
-    }
-
-    updateCountdown();
+    renderStream(currentIndex);
+    // re-align to the system clock every tick so seconds never drift or skip
+    (function tick() {
+      updateCountdown();
+      setTimeout(tick, 1005 - (Date.now() % 1000));
+    })();
   </script>
 </body>
 </html>
